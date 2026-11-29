@@ -8,6 +8,17 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+### Added
+
+- feat(db): `ResourceLeaseDao` — cross-process resource admission through expiring lease rows
+  (`resource_leases`, embedded migration `0015_resource_leases`, indexed on `(resource, expires_at)`).
+  `tryAcquire` renews the caller's own live row, reclaims expired rows, then attempts one conditional
+  `INSERT … SELECT … WHERE (live count) < max ON CONFLICT DO NOTHING RETURNING *`, so concurrent
+  processes never exceed the bound on bun-sqlite or D1 without `BEGIN IMMEDIATE`. `renew`/`release`
+  report lease loss and idempotent removal; `releaseByOwner` counts a bulk release; `listLive` hides
+  expired rows.
+  <!-- src: packages/db/src/resource-lease-dao.ts:103 (tryAcquire), :159 (renew), :175 (release), :186 (releaseByOwner), :201 (listLive); packages/db/src/schema/resource-leases.ts:11 (table); packages/db/src/embedded-migrations.ts:55 (0015_resource_leases); packages/db/tests/resource-lease-dao.test.ts:144 (8 concurrent processes at max 2 admit exactly 2) · confidence: HIGH -->
+
 ## [0.8.8] - 2026-11-27
 
 ### Fixed

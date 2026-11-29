@@ -51,4 +51,9 @@ export const embeddedMigrations: EmbeddedMigration[] = [
         sql: 'ALTER TABLE `inbox_messages` ADD `request_key` text;\nCREATE UNIQUE INDEX `idx_inbox_messages_request_key` ON `inbox_messages` (`request_key`) WHERE `request_key` IS NOT NULL;\n',
         hash: '7277e79f8339975b29565e7b33e04f0dbd50995b99b82048fd83079757334f71',
     },
+    {
+        tag: '0015_resource_leases',
+        sql: 'CREATE TABLE `resource_leases` (\n\t`resource` text NOT NULL,\n\t`holder` text NOT NULL,\n\t`owner_ref` text,\n\t`acquired_at` integer NOT NULL,\n\t`renewed_at` integer NOT NULL,\n\t`expires_at` integer NOT NULL,\n\tPRIMARY KEY(`resource`, `holder`)\n);\nCREATE INDEX `resource_leases_liveness_idx` ON `resource_leases` (`resource`,`expires_at`);\n',
+        hash: '136a05b580f715fcbc64ffdda98b94b548b515c887837f198c364846d92dc3da',
+    },
 ];

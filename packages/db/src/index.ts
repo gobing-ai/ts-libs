@@ -36,4 +36,10 @@ export {
     type Predicate,
 } from './query-spec';
 export { QueueJobDao, type QueueJobRecord, type QueueStats } from './queue-job-dao';
+export {
+    type ResourceLease,
+    type ResourceLeaseAcquireInput,
+    type ResourceLeaseAcquireResult,
+    ResourceLeaseDao,
+} from './resource-lease-dao';
 export type { SpanContext } from './span-context';

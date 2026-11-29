@@ -25,6 +25,7 @@ storage engine swappable and the query surface small and auditable. Two tiers, y
 | `Predicate` / `ListSpec` / `OrderTerm` | The drizzle-free query vocabulary |
 | `QueueJobDao` | Job queue persistence — `enqueue`, `claimReady`, `markCompleted`, `failExpiredJobs` |
 | `InboxMessageDao` | Durable inter-agent message persistence (`@gobing-ai/ts-db/inbox`) |
+| `ResourceLeaseDao` | Cross-process resource admission — expiring lease rows, `tryAcquire`/`renew`/`release`/`listLive` |
 | `applyMigrations` | Drizzle migration runner (file-based + embedded fallback) |
 | `schema` helpers | `standardColumns`, `appendOnlyColumns`, soft-delete columns (`@gobing-ai/ts-db/schema`) |
 | `SpanContext` | Re-exported from `@gobing-ai/ts-runtime` for telemetry |
@@ -342,6 +343,37 @@ observers can persist event payloads, so message bodies are deliberately exclude
 The `inbox_messages` table is additive and included in embedded migrations. It stores `from_id`,
 `to_id`, `body`, `status`, optional reply linkage, delivery timestamp, injection attempts, and the
 last injection error. The indexed access path is `(to_id, status)` for efficient pending drains.
+
+### ResourceLeaseDao — cross-process resource admission
+
+A lease is one held slot on a named resource. `(resource, holder)` is the row identity and
+`expires_at` is the liveness fact, so a crashed holder's slot comes back on its own and no lock
+server is involved.
+
+```ts
+import { ResourceLeaseDao } from '@gobing-ai/ts-db';
+
+const leases = new ResourceLeaseDao(adapter);
+
+const seat = await leases.tryAcquire({ resource: 'colab-gpu', max: 1, holder: 'run-42', ttlMs: 30 * 60_000 });
+if (!seat.admitted) {
+    console.log(`${seat.held}/${seat.max} held by ${seat.holders.join(', ')}`);
+} else {
+    await leases.renew('colab-gpu', 'run-42', 30 * 60_000); // keep it live
+    await leases.release('colab-gpu', 'run-42');            // idempotent
+}
+```
+
+- `tryAcquire` renews the caller's own live row first, then reclaims expired rows, then attempts ONE
+  conditional `INSERT … SELECT … WHERE (live count) < max ON CONFLICT DO NOTHING RETURNING *`. The
+  single statement carries the bound on every adapter — no `BEGIN IMMEDIATE`, no in-process map, and
+  concurrent processes never exceed `max`.
+- `max` and `ttlMs` must be positive integers; anything else throws `RangeError`.
+- `renew` returns `false` when the lease was lost; `release` returns whether a live row was removed;
+  `releaseByOwner(ownerRef)` removes and counts an owner's live slots; `listLive({ resource? })` hides
+  expired rows.
+- Liveness is evaluated against one `now` per call (injectable through `withClock` in tests).
+- The table ships as embedded migration `0015_resource_leases`, indexed on `(resource, expires_at)`.
 
 ### Migrations
 
