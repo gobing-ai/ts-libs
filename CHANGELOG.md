@@ -8,6 +8,8 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+## [0.8.9] - 2026-11-28
+
 ### Added
 
 - feat(db): `ResourceLeaseDao` — cross-process resource admission through expiring lease rows
