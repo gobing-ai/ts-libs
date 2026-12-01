@@ -104,6 +104,7 @@ hub.list();                                    // [{ id, type, description, sour
 hub.describe('category');                      // parameters (incl. instructions), criteria, fallback,
                                                // effective minConfidence, maker and model
 const r = await hub.decide('category', { instructions: ticketText }, { maker: 'fm-local' });
+// r.servedModel is populated when the answering maker exposes askWithMeta and the model was accepted
 ```
 
 `load` is all-or-nothing per catalog: a duplicate decision id across catalogs, or a `maker`
@@ -289,7 +290,8 @@ lifecycle) belong in this package.
 
 `createTypesafeDriver(config)` ships here since task 0116 (ADR-039): `@gobing-ai/ts-ai-runner` keeps
 only the neutral contract, so the driver and the pinned `@typesafe-ai/sdk` (0.7.0) live in this
-package.
+package. It implements both `ask` and `askWithMeta` (reporting `SystemOneResult.model` as
+`servedModel`).
 
 ```ts
 import { createTypesafeDriver } from '@gobing-ai/ts-ai-decision';

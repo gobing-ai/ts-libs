@@ -795,6 +795,10 @@ answers.urgency.score; // rubric level
 answers.duplicate.probability; // yes-probability
 ```
 
+`decisions.askWithMeta(req)` runs the same request and returns `{ answers, servedModel? }`,
+exposing the model identifier the backend actually served when the underlying driver implements
+`askWithMeta`.
+
 ### Single-question sugar
 
 `choice`, `score`, and `noul` are one-question convenience forms over `ask`:

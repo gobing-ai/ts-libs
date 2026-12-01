@@ -137,7 +137,7 @@ taxonomy — never as an answer:
 
 | Condition | Class |
 |-----------|-------|
-| Not darwin/arm64; `fm` not found; system model unavailable | `DecisionConfigError` |
+| Not darwin/arm64; `fm` not found; system model unavailable; ModelManager error `1008` (e.g. sandbox refusal) | `DecisionConfigError` |
 | `model` other than `system`; prompt over `maxPromptTokens`; fewer than two options | `DecisionRequestError` |
 | fm reports the context size was exceeded | `DecisionRequestError` |
 | fm reports the safety guardrails were triggered | `DecisionBackendError` (not retried) |

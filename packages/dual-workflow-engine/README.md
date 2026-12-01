@@ -605,6 +605,9 @@ const result = await service.run(workflow, {
 ```
 
 `validateWorkflowDef()` is available when the caller already has an object and only needs validation.
+Both `state-machine` and `transition-flow` root schemas also accept an optional `metadata` record
+(`Record<string, unknown>`) for behavior-free host annotations (the engine never reads it; all other
+unknown root keys still fail `.strict()`).
 
 ## Fresh-run Start State
 

@@ -91,7 +91,7 @@ Errors come from `@gobing-ai/ts-ai-runner` and mirror `decision-clef`:
 - `DecisionRequestError` — invalid caller input (questions, state, model) or 4xx.
 - `DecisionAuthError` — HTTP 401/403.
 - `DecisionRateLimitError` — HTTP 429, with `retryAfterMs` when `Retry-After` parses.
-- `DecisionTimeoutError` — transport timeout (`timeoutMs` field).
+- `DecisionTimeoutError` — transport timeout (`timeoutMs` field) or HTTP 408.
 - `DecisionConnectionError` — network failure.
 - `DecisionBackendError` — 5xx, malformed responses, oversized payloads, unknown answer types.
 
