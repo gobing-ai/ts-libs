@@ -947,3 +947,29 @@ Kev server but does not spawn or manage it. An unreachable server is a backend e
 **Why.** Kev 1.0 implements TypeSafe's System One API unchanged, so a separate wire client would duplicate the existing provider.
 
 **Detail:** `docs/design/ai-decision-consolidation.md`; server lifecycle is follow-up feature O5.
+
+**Amended by ADR-046 (2026-12-02):** the library may own the Kev process when the caller opts in (`startKevServer` / `autoStart`). Without that opt-in, the server is still caller-run.
+
+## ADR-046: Opt-In Library-Owned Kev Server Lifecycle for `kev-local`
+
+**Status:** Accepted (design) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O5) · **Amends:** ADR-045
+
+**Decision.** `ts-ai-decision` exports `startKevServer(options)`.
+- It spawns `uv run --extra serve python -m kev.serve` in a caller-supplied Kev checkout, only through
+  `ts-runtime` `ProcessExecutor.runStreaming` (ADR-011/014).
+- It is ready when `GET /v1/models` returns 200.
+- It returns a handle whose idempotent `dispose()` sends SIGTERM, then SIGKILL after a grace period.
+
+The `kev-local` built-in starts the server lazily only when
+`providerOptions['kev-local'].autoStart` is set, and disposing the maker stops it. Without the opt-in, behaviour stays as in ADR-045.
+
+**Why.** Every consumer that wants a zero-touch local fallback would otherwise re-implement spawn, wait and kill, and the
+easy versions leak processes or block on full pipes. The readiness signal is cheap and exact: upstream binds uvicorn only after the checkpoint loads (kev/serve.py:351-356 @0a7b8d15).
+
+**Constraints.**
+- The library never clones the repo, installs `uv`, or provisions weights.
+- The spawn passes `--fallback <run>`, so upstream never silently serves `runs/smoke` instead of the requested run.
+- Dispose relies on `uv` forwarding SIGTERM, verified on uv 0.11.28. The SIGKILL escalation reaches only `uv` and may orphan python; a `runStreaming` process-group option is the upgrade path and needs operator approval (shared ts-runtime).
+
+**Detail:** `docs/design/kev-server-lifecycle.md`.
+

@@ -80,7 +80,7 @@ Feature O4 moves the neutral decision contract out of `ts-ai-runner` and folds e
 (`ts-ai-decision` → `ts-ai-runner`, used only by `llm-agent`), the hub remains the single
 orchestration core, and the five per-backend packages below are retired on build. `laya-local` becomes a
 structural port over a caller-loaded laya-ts predictor (no MLX bridge), and `kev-local` reuses the
-TypeSafe wire against a caller-run Kev server. Shapes: [consolidation](design/ai-decision-consolidation.md).
+TypeSafe wire against a caller-run Kev server; an opt-in `startKevServer`/`autoStart` can own that server (ADR-046, planned, [lifecycle](design/kev-server-lifecycle.md)). Shapes: [consolidation](design/ai-decision-consolidation.md).
 
 ## ai-decision (built 2026-10-03 — ADR-033)
 
