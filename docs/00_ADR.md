@@ -898,3 +898,52 @@ would not install on macOS either.
 **Boundary.** Dependencies point from `ts-decision-gemini` and `ts-decision-openai` to `ts-ai-runner` and `ts-infra`, never in reverse. Consumers inject either driver via `createDecisionMaker({ driver })` or register a lazy maker in `DecisionMakerRegistry`. Existing `ts-ai-runner` backend selectors and `ts-ai-decision` built-in maker lists remain unchanged.
 
 **Detail:** `docs/design/gemini-and-openai-decision-backends.md`; feature O3.
+
+---
+
+## ADR-043: `ts-ai-decision` Owns the Decision Contract and Every Embedded `DecisionProvider`
+
+**Status:** Accepted (design) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision`, `ts-ai-runner`, retired `ts-decision-fm`, `ts-laya-mlx`, `ts-decision-clef`, `ts-decision-gemini`, `ts-decision-openai` (feature O4) · **Supersedes (on build):** the package-placement parts of ADR-027, ADR-029, ADR-037, ADR-041, ADR-042; the contract-ownership parts of ADR-028, ADR-038, ADR-039
+
+**Decision.** Move the neutral decision contract (`DecisionMaker`, `createDecisionMaker`, types, errors,
+validators, sampled-driver core) from `ts-ai-runner` into `ts-ai-decision`, and rename the backend seam
+`DecisionDriver` → `DecisionProvider`, keeping a one-release deprecated alias. Fold every concrete
+provider (typesafe, kev-local, llm-agent, fm-local, laya-local, clef, gemini, openai) into
+`ts-ai-decision`'s main barrel as lazily constructed registry built-ins. Retire the five per-backend
+packages from the workspace. `ts-ai-runner` keeps no decision code and drops its backend selectors.
+Ships as breaking lockstep `0.9.0`.
+
+**Why.** Downstream consumers need one install and one import path. The per-package split existed to
+isolate vendor SDKs, but the hosted providers use `APIClient` and carry none.
+
+**Detail:** `docs/design/ai-decision-consolidation.md`; feature O4.
+
+---
+
+## ADR-044: `laya-local` Adapts a Caller-Loaded laya-ts Predictor; the MLX Process Bridge Is Removed
+
+**Status:** Accepted (design) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O4) · **Supersedes (on build):** ADR-027 runtime choice, ADR-041
+
+**Decision.** `laya-local` maps answers from a caller-supplied object exposing laya-ts's
+`predict(state, questions)` (a structural port), with no dependency on `laya-ts`, `@johnhenry/laya` or
+any MLX package. The caller loads the ONNX checkpoint with laya-ts.
+
+**Why.** laya-ts (laya v0.5.12) runs in-process on any OS through ONNX, but it is not published to npm
+and its Hugging Face repo ships no ONNX bundle, so a structural port is the only dependency-free
+integration.
+
+**Detail:** `docs/design/ai-decision-consolidation.md` § Provider factories; feature O4.
+
+---
+
+## ADR-045: `kev-local` Is the TypeSafe Provider Against a Caller-Run Kev Server
+
+**Status:** Accepted (design) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O4)
+
+**Decision.** The Kev local fallback provider reuses the TypeSafe provider with
+`baseURL = http://127.0.0.1:8008`, `model = kev-latest` and a placeholder key. The library connects to a
+Kev server but does not spawn or manage it. An unreachable server is a backend error that the hub chains past.
+
+**Why.** Kev 1.0 implements TypeSafe's System One API unchanged, so a separate wire client would duplicate the existing provider.
+
+**Detail:** `docs/design/ai-decision-consolidation.md`; server lifecycle is follow-up feature O5.

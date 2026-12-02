@@ -73,6 +73,15 @@ beyond finite milliseconds.
 Local inference and multimodal input extensions are outside this implementation. Public shapes:
 [Clef backend](design/decision-clef-backend.md).
 
+## Decision consolidation (accepted design — ADR-043/ADR-044/ADR-045; not yet built)
+
+Feature O4 moves the neutral decision contract out of `ts-ai-runner` and folds every backend into
+`ts-ai-decision` as an embedded `DecisionProvider`. The dependency edge stays one-way
+(`ts-ai-decision` → `ts-ai-runner`, used only by `llm-agent`), the hub remains the single
+orchestration core, and the five per-backend packages below are retired on build. `laya-local` becomes a
+structural port over a caller-loaded laya-ts predictor (no MLX bridge), and `kev-local` reuses the
+TypeSafe wire against a caller-run Kev server. Shapes: [consolidation](design/ai-decision-consolidation.md).
+
 ## ai-decision (built 2026-10-03 — ADR-033)
 
 `@gobing-ai/ts-ai-decision` turns the `ts-ai-runner` `DecisionMaker` into declarative, static

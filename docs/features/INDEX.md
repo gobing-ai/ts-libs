@@ -29,5 +29,8 @@
 [backlog] **O**: Decision models and decision makers ([O_decision-models-and-decision-makers.md](./O_decision-models-and-decision-makers.md))
     ├── [done] **O1**: LLM agents as decision makers and decision-backend boundary cleanup ([O1_llm-agents-as-decision-makers-and-decision-backend-boundary-cleanup.md](./O1_llm-agents-as-decision-makers-and-decision-backend-boundary-cleanup.md))
     ├── [done] **O2**: Decision maker fallback chains, shadow makers and fallback diagnostics ([O2_decision-maker-fallback-chains-shadow-makers-and-fallback-diagnostics.md](./O2_decision-maker-fallback-chains-shadow-makers-and-fallback-diagnostics.md))
-    └── [done] **O3**: Gemini Decision 1 and GPT-6 Luna DecisionMaker drivers ([O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md](./O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md))
+    ├── [done] **O3**: Gemini Decision 1 and GPT-6 Luna DecisionMaker drivers ([O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md](./O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md))
+    ├── [backlog] **O4**: Consolidate decision contract and providers into ts-ai-decision ([O4_consolidate-decision-contract-and-providers-into-ts-ai-decision.md](./O4_consolidate-decision-contract-and-providers-into-ts-ai-decision.md))
+    ├── [backlog] **O5**: Managed local Kev server lifecycle for kev-local ([O5_managed-local-kev-server-lifecycle-for-kev-local.md](./O5_managed-local-kev-server-lifecycle-for-kev-local.md))
+    └── [backlog] **O6**: npm deprecation of retired decision packages after 0.9.0 ([O6_npm-deprecation-of-retired-decision-packages-after-0-9-0.md](./O6_npm-deprecation-of-retired-decision-packages-after-0-9-0.md))
 <!-- END AUTO-GENERATED -->
