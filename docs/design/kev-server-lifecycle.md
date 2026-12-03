@@ -1,14 +1,14 @@
 ---
 name: Opt-in managed local Kev server for kev-local
 status: built
-updated_at: 2026-12-02
+updated_at: 2026-12-03
 adr: ADR-046
 feature: O5
 ---
 
 # Opt-In Managed Local Kev Server for `kev-local`
 
-(built 2026-12-02 — ADR-046; tasks 0126/0128/0129.) Feature O5.
+(built 2026-12-02, extended 2026-12-03 — ADR-046 + amendment; tasks 0126/0128/0129/0132.) Feature O5.
 
 ## Surface
 
@@ -33,6 +33,12 @@ export interface KevServerOptions {
     fetch?: typeof fetch;
     fileSystem?: FileSystem;    // default: createNodeFileSystem()
     env?: Record<string, string>;
+    /**
+     * Fired once, synchronously, right after the spawn and before readiness polling (task 0132 R3),
+     * so a consumer supervisor can record or reap the child. Never called for a reused server or a
+     * pid-less spawn; an error it throws is swallowed. Additive: ADR-046 amendment 2026-12-03.
+     */
+    onSpawn?: (child: { pid: number; exited: Promise<number | null> }) => void;
 }
 export interface KevServerHandle {
     readonly baseURL: string;

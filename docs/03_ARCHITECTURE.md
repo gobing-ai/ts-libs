@@ -28,7 +28,9 @@ maker registry and the catalog hub. `ts-ai-runner` no longer exports a decision 
   `typesafe` (vendor SDK, the only SDK import in the workspace), `kev-local` (the TypeSafe recipe
   against a caller-run Kev server), `llm-agent` (samples any installed coding agent through
   `ts-ai-runner`), `fm-local` (Apple `fm` over one-shot processes), `laya-local` (a structural port
-  over a caller-loaded laya-ts agent), and the hosted `clef`, `gemini`, `openai` REST providers over
+  over a caller-loaded laya-ts agent, or a self-loading form over an exported ONNX directory backed
+  by the vendored `src/vendor/laya-ts/` tree), and the hosted `clef`, `gemini`, `openai` REST
+  providers over
   `ts-infra`'s `APIClient`.
 - **Registry.** `DecisionMakerRegistry` pre-registers those eight names in `BUILTIN_MAKER_NAMES` order
   as lazy factories with a typed `providerOptions` bag plus an injectable env (`providerOptions` wins,
