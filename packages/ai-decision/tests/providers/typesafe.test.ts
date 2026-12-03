@@ -5,6 +5,7 @@ import {
     type ChoiceAnswer,
     DecisionAuthError,
     DecisionBackendError,
+    DecisionConfigError,
     DecisionConnectionError,
     DecisionError,
     DecisionRateLimitError,
@@ -133,6 +134,25 @@ describe('createTypesafeProvider (0072: client wiring and mapping)', () => {
         // construction instead of producing this header — so this assertion
         // pins "passed explicitly, never self-resolved".
         expect(new Headers(firstCall(wire).init.headers).get('authorization')).toBe('Bearer explicit-key');
+    });
+
+    test('a blank or header-unsafe apiKey is a local DecisionConfigError: no request leaves the process', () => {
+        for (const apiKey of ['', ' ', 'two words', 'line\nbreak']) {
+            let calls = 0;
+            const fetch = (async () => {
+                calls += 1;
+                return new Response('{}', { status: 403 });
+            }) as unknown as typeof globalThis.fetch;
+            let error: unknown;
+            try {
+                createTypesafeProvider({ apiKey, fetch });
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeInstanceOf(DecisionConfigError);
+            expect((error as DecisionConfigError).variable).toBe('apiKey');
+            expect(calls).toBe(0);
+        }
     });
 
     test('R1 — config.model becomes defaultModel when ask omits model', async () => {

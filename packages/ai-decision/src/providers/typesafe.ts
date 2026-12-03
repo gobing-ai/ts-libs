@@ -27,6 +27,7 @@ import {
 import {
     DecisionAuthError,
     DecisionBackendError,
+    DecisionConfigError,
     DecisionConnectionError,
     DecisionRateLimitError,
     DecisionRequestError,
@@ -59,6 +60,15 @@ export type TypesafeDriver = TypesafeProvider;
 /** @deprecated Use {@link TypesafeProviderOptions}. */
 export type TypesafeDriverOptions = TypesafeProviderOptions;
 
+/** Blank, whitespace and C0/DEL control characters cannot survive an HTTP header round-trip. */
+function hasControlOrWhitespace(value: string): boolean {
+    for (let i = 0; i < value.length; i++) {
+        const code = value.charCodeAt(i);
+        if (code <= 0x20 || code === 0x7f) return true;
+    }
+    return false;
+}
+
 /**
  * Build the TypeSafe driver: exactly one `TypeSafeClient` per driver instance
  * (R2), the API key always passed explicitly so the SDK's `TYPESAFE_API_KEY`
@@ -66,6 +76,15 @@ export type TypesafeDriverOptions = TypesafeProviderOptions;
  * or at ask time — come back as `DecisionError`s, never SDK classes (R7).
  */
 export function createTypesafeProvider(config: TypesafeProviderOptions): TypesafeProvider {
+    // Checked locally, like the sibling hosted providers: the SDK sends a blank key as an empty bearer
+    // token, so without this the state payload would reach the API before the 403.
+    const { apiKey } = config;
+    if (typeof apiKey !== 'string' || apiKey.length === 0 || hasControlOrWhitespace(apiKey)) {
+        throw new DecisionConfigError(
+            'Invalid apiKey: cannot be blank or contain whitespace or control characters',
+            'apiKey',
+        );
+    }
     let client: TypeSafeClient;
     try {
         client = new TypeSafeClient({
