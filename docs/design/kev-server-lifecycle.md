@@ -50,7 +50,7 @@ The built-in option is `BuiltinProviderOptions['kev-local'] = KevProviderOptions
 ## Lifecycle
 
 1. **Validate.** A missing `kevDir` or a missing `pyproject.toml` (via ts-runtime FileSystem) → `DecisionConfigError('kevDir')`. The `run` value is not validated here. Step 3 passes `--fallback <run>`, so upstream can never silently serve `runs/smoke` (kev/serve.py:333-340); a bad run surfaces as an early exit carrying the output tail.
-2. **Probe.** `GET {baseURL}/v1/models` once. On a 200, return `{ reused: true }` with `dispose` as a no-op.
+2. **Probe.** `GET {baseURL}/v1/models` once. On a 200, return `{ reused: true }` with `dispose` as a no-op. One `readyTimeoutMs` deadline covers this probe and the readiness polls; timeout or child exit aborts any pending probe.
 3. **Spawn.** `executor.runStreaming({ command: uvPath, args: ['run','--extra','serve','python','-m','kev.serve','--run',run,'--fallback',run,'--host',host,'--port',String(port)], cwd: kevDir, env, label: 'kev.serve' })`. Start draining stdout and stderr immediately into a line ring buffer, so a full pipe can never stall the child.
 4. **Wait.** Race these three:
    - poll `/v1/models` every `pollIntervalMs`, where a 200 means ready;
@@ -92,4 +92,4 @@ async () => {
 
 - **Unit (injected executor + fetch):** argv, cwd, env (`KEV_API_KEY`); readiness ordering; early exit; timeout and kill; reuse; validation with zero spawns; idempotent dispose; the autoStart single-start and dispose wiring.
 - **E2E (real `NodeProcessExecutor`, fake server):** a fixture `tests/fixtures/fake-kev/` holds a `pyproject.toml` and a Bun/Python script that floods the pipe, binds `/v1/models`, and spawns a grandchild. It proves drain, readiness and no-orphan behaviour. It runs in the normal suite and needs a short timeout.
-- **Live (opt-in):** `KEV_LIVE_DIR=<checkout>` runs a real `kev.serve` and asks one noul question. It is skipped otherwise, with a clear reason line rather than a `.skip`.
+- **Live (opt-in):** `KEV_LIVE_DIR=<checkout>` runs a real `kev.serve` and asks one noul question. Without it the probe returns early and records `skipReason` in `.spur/run/0128-kev-server-e2e.json` — a `.skip` would hide why, and stdout would pollute the full-suite output.

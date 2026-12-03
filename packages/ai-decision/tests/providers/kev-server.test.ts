@@ -185,6 +185,56 @@ describe('startKevServer (task 0128)', () => {
         expect(calls).toHaveLength(0);
     });
 
+    it('R3 — a hung reuse probe respects the deadline without spawning', async () => {
+        const { executor, calls } = fakeExecutor(() => fakeChild().child);
+        let signal: AbortSignal | undefined;
+        const pending = startKevServer(
+            base({
+                executor,
+                readyTimeoutMs: 20,
+                fetch: ((_input, init) => {
+                    signal = init?.signal ?? undefined;
+                    return new Promise<Response>(() => undefined);
+                }) as typeof fetch,
+            }),
+        );
+        const error = await Promise.race([
+            pending.catch((error: unknown) => error),
+            new Promise((resolve) => setTimeout(() => resolve(new Error('probe never settled')), 100)),
+        ]);
+        expect((error as Error).message).toContain('not ready after 20 ms');
+        expect(signal?.aborted).toBe(true);
+        expect(calls).toHaveLength(0);
+    }, 500);
+
+    it('R3 — a hung readiness probe is interrupted by timeout or child exit', async () => {
+        for (const earlyExit of [false, true]) {
+            const { child, kills, exit } = fakeChild({ exitAfterMs: 1 });
+            const { executor } = fakeExecutor(() => child);
+            let probes = 0;
+            let signal: AbortSignal | undefined;
+            const pending = startKevServer(
+                base({
+                    executor,
+                    readyTimeoutMs: earlyExit ? 1000 : 20,
+                    fetch: ((_input, init) => {
+                        if (++probes === 1) return Promise.resolve(new Response('', { status: 503 }));
+                        signal = init?.signal ?? undefined;
+                        if (earlyExit) exit(2);
+                        return new Promise<Response>(() => undefined);
+                    }) as typeof fetch,
+                }),
+            );
+            const error = await Promise.race([
+                pending.catch((error: unknown) => error),
+                new Promise((resolve) => setTimeout(() => resolve(new Error('probe never settled')), 100)),
+            ]);
+            expect((error as Error).message).toContain(earlyExit ? 'exited (2) before ready' : 'not ready after 20 ms');
+            expect(signal?.aborted).toBe(true);
+            expect(kills).toEqual(earlyExit ? [] : ['SIGTERM']);
+        }
+    }, 500);
+
     it('R6 — an already-running server is reused without spawning, and dispose is a no-op', async () => {
         const { executor, calls } = fakeExecutor(() => fakeChild().child);
         const handle = await startKevServer(base({ executor, fetch: fakeFetch([200]) }));

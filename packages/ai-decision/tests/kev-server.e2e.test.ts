@@ -44,9 +44,12 @@ interface E2ERow {
 }
 
 const rows: E2ERow[] = [];
+/** Why the opt-in live probe did not run — recorded in the artifact, not on stdout. */
+let skipReason: string | undefined;
 
 afterAll(() => {
-    writeFileSync(ARTIFACT, `${JSON.stringify({ suite: 'kev-server-e2e', rows }, null, 2)}\n`);
+    const artifact = { suite: 'kev-server-e2e', ...(skipReason === undefined ? {} : { skipReason }), rows };
+    writeFileSync(ARTIFACT, `${JSON.stringify(artifact, null, 2)}\n`);
 });
 
 /** Is `pid` still running? `kill -0` through the executor — no platform API in the test. */
@@ -151,7 +154,7 @@ describe('kev server live probe (opt-in)', () => {
     it('starts the real server when KEV_LIVE_DIR is set', async () => {
         const kevDir = getProcessEnv().KEV_LIVE_DIR;
         if (kevDir === undefined || kevDir.length === 0) {
-            process.stdout.write('skip: KEV_LIVE_DIR not set — the live Kev probe is opt-in\n');
+            skipReason = 'KEV_LIVE_DIR not set — the live Kev probe is opt-in';
             return;
         }
         const handle = await startKevServer({ kevDir, port: 18313, readyTimeoutMs: 600_000, pollIntervalMs: 250 });

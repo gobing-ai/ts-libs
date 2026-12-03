@@ -105,151 +105,175 @@ export async function startKevServer(options: KevServerOptions): Promise<KevServ
         throw new DecisionConfigError(`kevDir must be a Kev checkout holding pyproject.toml: '${kevDir}'`, 'kevDir');
     }
 
+    const controller = new AbortController();
+    let stopReadiness!: () => void;
+    const stopped = new Promise<false>((resolve) => {
+        stopReadiness = () => {
+            resolve(false);
+            controller.abort();
+        };
+    });
+    let timedOut = false;
+    const timeoutError = (tail = ''): DecisionConnectionError =>
+        new DecisionConnectionError(`kev.serve not ready after ${readyTimeoutMs} ms: ${tail}`);
+    const timer = setTimeout(() => {
+        timedOut = true;
+        stopReadiness();
+    }, readyTimeoutMs);
     const probe = async (): Promise<boolean> => {
         try {
-            const response = await doFetch(`${baseURL}${READINESS_PATH}`);
-            return response.status === 200;
+            return await Promise.race([
+                doFetch(`${baseURL}${READINESS_PATH}`, { signal: controller.signal }).then(
+                    (response) => response.status === 200,
+                ),
+                stopped,
+            ]);
         } catch {
             return false;
         }
     };
 
-    // R6: reuse an already-running server instead of spawning a second one.
-    if (await probe()) {
+    try {
+        // R6: reuse an already-running server instead of spawning a second one.
+        if (await probe()) {
+            return {
+                baseURL,
+                pid: null,
+                reused: true,
+                exited: new Promise<number | null>(() => undefined),
+                output: () => [],
+                dispose: async () => undefined,
+            };
+        }
+        if (timedOut) throw timeoutError();
+
+        // The pipe-options env is a string map, so an `undefined` entry means "not set" and is dropped.
+        const childEnv: Record<string, string> = {};
+        for (const [key, value] of Object.entries(extraEnv ?? {})) if (value !== undefined) childEnv[key] = value;
+        if (apiKey !== undefined && apiKey !== 'local') childEnv.KEV_API_KEY = apiKey;
+
+        let child: PipeProcess;
+        try {
+            child = executor.runStreaming({
+                command: uvPath,
+                args: [
+                    'run',
+                    '--extra',
+                    'serve',
+                    'python',
+                    '-m',
+                    'kev.serve',
+                    '--run',
+                    run,
+                    '--fallback',
+                    run,
+                    '--host',
+                    host,
+                    '--port',
+                    String(port),
+                ],
+                cwd: kevDir,
+                ...(Object.keys(childEnv).length > 0 ? { env: childEnv } : {}),
+                label: 'kev.serve',
+            });
+        } catch (cause) {
+            throw new DecisionConnectionError(`kev.serve could not be spawned: ${String(cause)}`, { cause });
+        }
+
+        // R4: drain immediately — a full 64 KB pipe would stall uvicorn.
+        const ring: string[] = [];
+        const push = (lines: string[]): void => {
+            for (const line of lines) {
+                if (line.length === 0) continue;
+                ring.push(line);
+                if (ring.length > outputLines) ring.splice(0, ring.length - outputLines);
+            }
+        };
+        const drain = async (stream: ReadableStream<Uint8Array> | null): Promise<void> => {
+            if (stream === null) return;
+            const decoder = new TextDecoder();
+            let carry = '';
+            try {
+                const reader = stream.getReader();
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    const split = linesOf(decoder.decode(value, { stream: true }), carry);
+                    carry = split.carry;
+                    push(split.lines);
+                }
+                if (carry.length > 0) push([carry]);
+            } catch {
+                // A drain failure must never reject startKevServer or dispose (R4).
+            }
+        };
+        const drained = Promise.all([drain(child.stdout), drain(child.stderr)]);
+
+        let exitCode: number | null | undefined;
+        const exited = child.exited.then((code) => {
+            exitCode = code;
+            stopReadiness();
+            return code;
+        });
+        // Observe the exit for the readiness race without an unhandled rejection if the child is killed.
+        void exited.catch(() => undefined);
+
+        const tail = (): string => ring.slice(-20).join('\n');
+        let disposed: Promise<void> | undefined;
+        const disposeOnce = async (): Promise<void> => {
+            if (exitCode !== undefined) return;
+            try {
+                child.kill('SIGTERM');
+            } catch {
+                return;
+            }
+            // ponytail: SIGKILL reaches only the uv pid, so a python grandchild can outlive a stuck
+            // SIGTERM; upgrade is a process-group option on ts-runtime's runStreaming (out of scope, ADR-046).
+            const grace = await Promise.race([
+                exited.then(() => 'exited' as const),
+                new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), killGraceMs)),
+            ]);
+            if (grace === 'timeout' && exitCode === undefined) {
+                try {
+                    child.kill('SIGKILL');
+                } catch {
+                    // Already gone between the check and the signal.
+                }
+            }
+            await exited.catch(() => undefined);
+            await drained;
+        };
+        const dispose = (): Promise<void> => {
+            disposed ??= disposeOnce();
+            return disposed;
+        };
+
+        // R3: readiness — a 200, an early exit, or the deadline.
+        for (;;) {
+            if (exitCode !== undefined) {
+                await drained;
+                throw new DecisionConnectionError(`kev.serve exited (${String(exitCode)}) before ready: ${tail()}`);
+            }
+            const ready = await probe();
+            if (exitCode !== undefined) continue;
+            if (timedOut) {
+                await dispose();
+                throw timeoutError(tail());
+            }
+            if (ready) break;
+            await Promise.race([stopped, new Promise<void>((resolve) => setTimeout(resolve, pollIntervalMs))]);
+        }
+
         return {
             baseURL,
-            pid: null,
-            reused: true,
-            exited: new Promise<number | null>(() => undefined),
-            output: () => [],
-            dispose: async () => undefined,
+            pid: child.pid,
+            reused: false,
+            exited,
+            output: () => [...ring],
+            dispose,
         };
+    } finally {
+        clearTimeout(timer);
+        stopReadiness();
     }
-
-    // The pipe-options env is a string map, so an `undefined` entry means "not set" and is dropped.
-    const childEnv: Record<string, string> = {};
-    for (const [key, value] of Object.entries(extraEnv ?? {})) if (value !== undefined) childEnv[key] = value;
-    if (apiKey !== undefined && apiKey !== 'local') childEnv.KEV_API_KEY = apiKey;
-
-    let child: PipeProcess;
-    try {
-        child = executor.runStreaming({
-            command: uvPath,
-            args: [
-                'run',
-                '--extra',
-                'serve',
-                'python',
-                '-m',
-                'kev.serve',
-                '--run',
-                run,
-                '--fallback',
-                run,
-                '--host',
-                host,
-                '--port',
-                String(port),
-            ],
-            cwd: kevDir,
-            ...(Object.keys(childEnv).length > 0 ? { env: childEnv } : {}),
-            label: 'kev.serve',
-        });
-    } catch (cause) {
-        throw new DecisionConnectionError(`kev.serve could not be spawned: ${String(cause)}`, { cause });
-    }
-
-    // R4: drain immediately — a full 64 KB pipe would stall uvicorn.
-    const ring: string[] = [];
-    const push = (lines: string[]): void => {
-        for (const line of lines) {
-            if (line.length === 0) continue;
-            ring.push(line);
-            if (ring.length > outputLines) ring.splice(0, ring.length - outputLines);
-        }
-    };
-    const drain = async (stream: ReadableStream<Uint8Array> | null): Promise<void> => {
-        if (stream === null) return;
-        const decoder = new TextDecoder();
-        let carry = '';
-        try {
-            const reader = stream.getReader();
-            for (;;) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                const split = linesOf(decoder.decode(value, { stream: true }), carry);
-                carry = split.carry;
-                push(split.lines);
-            }
-            if (carry.length > 0) push([carry]);
-        } catch {
-            // A drain failure must never reject startKevServer or dispose (R4).
-        }
-    };
-    const drained = Promise.all([drain(child.stdout), drain(child.stderr)]);
-
-    let exitCode: number | null | undefined;
-    const exited = child.exited.then((code) => {
-        exitCode = code;
-        return code;
-    });
-    // Observe the exit for the readiness race without an unhandled rejection if the child is killed.
-    void exited.catch(() => undefined);
-
-    const tail = (): string => ring.slice(-20).join('\n');
-    const deadline = Date.now() + readyTimeoutMs;
-    let disposed: Promise<void> | undefined;
-    const disposeOnce = async (): Promise<void> => {
-        if (exitCode !== undefined) return;
-        try {
-            child.kill('SIGTERM');
-        } catch {
-            return;
-        }
-        // ponytail: SIGKILL reaches only the uv pid, so a python grandchild can outlive a stuck
-        // SIGTERM; upgrade is a process-group option on ts-runtime's runStreaming (out of scope, ADR-046).
-        const grace = await Promise.race([
-            exited.then(() => 'exited' as const),
-            new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), killGraceMs)),
-        ]);
-        if (grace === 'timeout' && exitCode === undefined) {
-            try {
-                child.kill('SIGKILL');
-            } catch {
-                // Already gone between the check and the signal.
-            }
-        }
-        await exited.catch(() => undefined);
-        await drained;
-    };
-    const dispose = (): Promise<void> => {
-        disposed ??= disposeOnce();
-        return disposed;
-    };
-
-    // R3: readiness — a 200, an early exit, or the deadline.
-    for (;;) {
-        if (exitCode !== undefined) {
-            await drained;
-            throw new DecisionConnectionError(`kev.serve exited (${String(exitCode)}) before ready: ${tail()}`);
-        }
-        if (await probe()) break;
-        if (Date.now() >= deadline) {
-            await dispose();
-            throw new DecisionConnectionError(`kev.serve not ready after ${readyTimeoutMs} ms: ${tail()}`);
-        }
-        await Promise.race([
-            exited.then(() => undefined),
-            new Promise<void>((resolve) => setTimeout(resolve, pollIntervalMs)),
-        ]);
-    }
-
-    return {
-        baseURL,
-        pid: child.pid,
-        reused: false,
-        exited,
-        output: () => [...ring],
-        dispose,
-    };
 }
