@@ -21,6 +21,8 @@ include:
 exclude:
   - "packages/utils/src/env.ts"
   - "scripts/lib/env.ts"
+  # Vendored laya-ts (task 0131, ADR-044 amendment): upstream reads process.env directly.
+  - "**/src/vendor/**"
 
 rules:
   - id: env-var-hygiene

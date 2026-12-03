@@ -1,0 +1,31 @@
+# TSDoc export rules — every public export must carry a doc comment (JSDoc `/** */` or line `//`).
+#
+# Project override of the user-layer pack (task 0131). Same relative path as
+# `~/.config/spur/rules/quality/tsdoc-exports.yaml`, so under layered discovery this definition is
+# the effective one — which is what lets the vendored laya-ts tree be excluded. Vendored upstream
+# code carries no TSDoc and stays byte-identical so a refresh stays reviewable; every file outside
+# `src/vendor/**` keeps the rule unchanged.
+rules:
+  - id: every-export-has-tsdoc
+    description: "Every export (function, class, interface, type, const, enum) must have a preceding doc comment — either a JSDoc block (`/** ... */`) or a line comment (`// ...`) describing what it is and why."
+    severity: error
+    evaluator:
+      type: tsdoc-export
+      config:
+        kinds:
+          - function
+          - class
+          - interface
+          - type
+          - const
+          - enum
+    include:
+      - "packages/**/src/**/*.ts"
+      - "apps/**/src/**/*.ts"
+    exclude:
+      - "**/index.ts"
+      - "**/node_modules/**"
+      - "**/tests/**"
+      - "**/*.test.ts"
+      - "**/*.test.tsx"
+      - "**/src/vendor/**"

@@ -30,7 +30,7 @@ through, `ts-infra` the hosted REST transport, `ts-runtime` env/paths/process ex
 | `kev-local` | TypeSafe wire against a caller-run Kev server (ADR-045/046) | `KevProviderOptions` | `KEV_BASE_URL` | a reachable Kev server | from the server |
 | `llm-agent` | Any installed coding agent / model (ADR-038) | `AgentProviderOptions` | — | an installed agent CLI | k-sample frequencies |
 | `fm-local` | Apple Foundation Models via `fm` (ADR-029/030) | `FmProviderOptions` | — | macOS 27 on Apple silicon, `fm` CLI | k-sample frequencies |
-| `laya-local` | Caller-loaded laya-ts agent (ADR-044) | `Partial<LayaProviderOptions>` (`{ agent }`) | — | a loaded laya-ts agent | from the local model |
+| `laya-local` | Vendored laya-ts over a caller-loaded agent or an exported ONNX directory (ADR-044) | `LayaProviderOptions` (`{ agent }` or `{ modelDir, device?, loadAgent? }`) | `LAYA_MODEL_DIR` (model directory) | a loaded agent, or a model directory + the optional `onnxruntime-node` peer | from the local model |
 | `clef` | Cloudflare Workers AI Clef, `clef`/`clef-flash`/`clef-omni` (ADR-037/043) | `Partial<ClefProviderOptions>` | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` | account + token | from the API |
 | `gemini` | Gemini Decision 1 (ADR-042/043) | `Partial<GeminiProviderOptions>` | `GEMINI_API_KEY` | a key | from the API |
 | `openai` | GPT-6 Luna (ADR-042/043) | `Partial<OpenAIProviderOptions>` | `OPENAI_API_KEY` | a key | from the API |
@@ -78,23 +78,45 @@ await maker.dispose?.();                            // stops it (SIGTERM, then S
 | Already running | A server that answers `GET /v1/models` is reused: nothing is spawned, `pid` is `null`, `dispose` is a no-op |
 | Shutdown | `maker.dispose()` awaits the full stop (SIGTERM, then SIGKILL after `killGraceMs`). SIGKILL reaches only the `uv` pid, so a python grandchild can outlive a server that ignores SIGTERM — the known ceiling; a process-group option on `runStreaming` is the upgrade |
 | Failure | A refused connection is a `DecisionConnectionError`, which the hub reports as `reason: 'no-backend'`, so a chain such as `[kev-local, llm-agent]` advances |
-| Production | Prefer a caller-managed server (launchd/systemd) and leave `autoStart` unset: the library then never spawns or probes and owns no process |
+| Supervision | `autoStart.onSpawn({ pid, exited })` fires once, synchronously, right after the spawn and **before** readiness, so a consumer's own supervisor can record or reap the child instead of waiting up to `readyTimeoutMs`. Never called for a reused server, and an error it throws cannot break startup |
+| Production | Prefer a caller-managed server (launchd/systemd) and leave `autoStart` unset: the library then never spawns or probes and owns no process. A supervisor that wants the pid can use `onSpawn` with `autoStart`, or skip `autoStart` entirely (ADR-045 mode) |
 
 ### laya-local
 
-`laya-ts` is not on npm, so nothing is bundled: load the agent yourself and pass it in.
+`laya-ts` is not on npm, so its source is vendored (v0.5.12, Apache-2.0 — see
+`src/vendor/laya-ts/PROVENANCE.md`) and nothing extra is installed. A decision can load the agent
+from an exported ONNX directory, or accept one you already hold.
 
 ```ts
-import { Agent } from 'laya-ts';                        // your build of laya-ts v0.5.12
-import { createDecisionMaker, createLayaProvider } from '@gobing-ai/ts-ai-decision';
+import { DecisionMakerRegistry } from '@gobing-ai/ts-ai-decision';
 
-const agent = await Agent.load('/path/to/laya-checkpoint');   // your ONNX export step
+// 1. The built-in loads the agent itself on the first ask. `LAYA_MODEL_DIR` works too.
+const registry = new DecisionMakerRegistry({
+    builtins: { providerOptions: { 'laya-local': { modelDir: '/models/laya', device: 'cpu' } } },
+});
+const maker = await registry.resolve('laya-local');
+
+// 2. Or load the agent yourself and pass it in.
+import { createDecisionMaker, createLayaProvider } from '@gobing-ai/ts-ai-decision';
 const decisions = createDecisionMaker({ provider: createLayaProvider({ agent }) });
 ```
 
 The provider is a structural port: a question is mapped to laya's `{ type, instructions, criteria }`
 and its `SystemOneResult` answers are mapped back, with `result.model` reported as `servedModel`.
 There is no `model` option (the checkpoint fixes it) and no process bridge.
+
+| Concern | Behaviour |
+|---|---|
+| Model directory | Must hold `rl_agent_config.json`, `encoder.onnx`, `head.onnx`, and `tokenizer.json` or `tokenizer/tokenizer.json`. A missing file is a `DecisionConfigError` at resolve, before any ask |
+| Resolution order | `{ agent }`, then `providerOptions['laya-local'].modelDir`, then `LAYA_MODEL_DIR`; none set is a `DecisionConfigError` naming `LAYA_MODEL_DIR` |
+| Loading | Lazy on the first ask, memoised (concurrent first asks share one load), and retried on the next ask after a failure. `device` defaults to `'cpu'`; CUDA is opt-in |
+| Runtime | `onnxruntime-node` is an **optional peer**, imported only when a model directory is loaded. Absent, the first ask rejects with `DecisionConfigError` naming it |
+| Disposal | `provider.dispose()` (and `registry.dispose('laya-local')`) drops the agent it loaded and calls its `dispose()` when it has one. An agent you passed in is never disposed |
+| Failure class | Every load failure is a `DecisionConfigError`, which the hub reports as `reason: 'no-backend'`, so a chain advances |
+
+Exporting the ONNX bundle is a one-time operator step upstream
+(`laya-ts/scripts/export_onnx.py` → `encoder.onnx`, `head.onnx`, `tokenizer.json`,
+`rl_agent_config.json`); this package neither exports nor downloads models.
 
 ## Quick start
 
@@ -316,8 +338,27 @@ or `sessionDir`.
 later is picked up without rebuilding the maker; no agent at all raises `DecisionConfigError` with
 code `AGENT`, which the hub reports as `reason: 'no-backend'` so the decision uses its fallback.
 
+**Readiness without resolving.** `registry.configured()` returns the registered names whose static
+configuration is satisfied — credential, env value or required option present — in registration
+order. It runs no factory, touches no network or filesystem and spawns nothing, so it is safe to call
+before routing work. Runtime availability is deliberately not modelled: a configured
+`llm-agent`/`fm-local`/caller-run `kev-local` can still answer `no-backend` at ask time.
+
+```ts
+const registry = new DecisionMakerRegistry({ builtins: { env: processEnvLike } });
+registry.configured();          // e.g. ['kev-local', 'llm-agent', 'fm-local', 'gemini']
+
+// Or register only what is configured, decided once at construction:
+const usable = new DecisionMakerRegistry({ builtins: { only: 'configured' } });
+const two = new DecisionMakerRegistry({ builtins: { only: ['typesafe', 'gemini'] } });
+```
+
+Only `builtins.only` reads the environment at construction (it has to, to decide); the default path
+stays lazy. An unknown name in `only` throws `DecisionRegistryError`.
+
 `dispose(name?)` releases the resources of already-`resolve`d makers (reachable from a hub as
-`hub.registry.dispose()`); the laya agent belongs to the caller, so the provider never disposes it. It never runs an unresolved factory just to
+`hub.registry.dispose()`); a `laya-local` maker disposes the agent it loaded itself, while an agent
+the caller passed in belongs to the caller and is never disposed. It never runs an unresolved factory just to
 close it, ignores unknown names, and returns each entry to its unresolved state, so a later
 `resolve` builds a fresh maker instead of handing back a closed one.
 

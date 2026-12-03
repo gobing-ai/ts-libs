@@ -8,6 +8,25 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+### Added
+
+- feat(ai-decision): side-effect-free readiness, configured-only registration and a supervisable Kev
+  spawn. `DecisionMakerRegistry.configured()` returns the built-ins whose static configuration is
+  satisfied without running a factory, touching the network or filesystem, or spawning;
+  `builtins: { only: 'configured' | BuiltinMakerName[] }` registers exactly those; and
+  `KevServerOptions.onSpawn({ pid, exited })` fires right after a library-owned Kev server spawns,
+  before readiness, so a consumer supervisor can record the child (ADR-046 amendment).
+  <!-- src: packages/ai-decision/src/registry.ts:74-118 (BuiltinSpec + builtinSpec), :106-232 (spec table), :234-253 (selectBuiltins), :292-306 (configured()), packages/ai-decision/src/providers/kev-server.ts:48-59 (onSpawn option), :188-197 (spawn-time call), docs/00_ADR.md:1008-1022 (ADR-046 amendment) · confidence: HIGH -->
+
+- feat(ai-decision): `laya-local` loads its own agent. `createLayaProvider` accepts `{ modelDir,
+  device?, loadAgent? }` beside `{ agent }`, loading lazily on the first ask, memoising,
+  retrying after a failed load and disposing what it owns; the built-in resolves `agent` →
+  `providerOptions['laya-local'].modelDir` → `LAYA_MODEL_DIR`. laya-ts v0.5.12 (Apache-2.0) is
+  vendored under `packages/ai-decision/src/vendor/laya-ts/` with a `PROVENANCE.md`, built to
+  `dist/vendor/laya-ts/`, and `onnxruntime-node` becomes an optional peer — consumers install
+  nothing and import nothing extra (ADR-044 amendment).
+  <!-- src: packages/ai-decision/src/providers/laya.ts:75-103 (options union + model-directory guard), packages/ai-decision/src/providers/laya-loader.ts:33-69 (vendored call + default loader), packages/ai-decision/src/registry.ts:130-147 (resolution order), packages/ai-decision/src/vendor/laya-ts/PROVENANCE.md:6-13 (upstream tag/commit/license), packages/ai-decision/package.json:67-74 (optional peerDependencies) · confidence: HIGH -->
+
 ## [0.9.0] - 2026-12-02
 
 ### BREAKING CHANGE

@@ -1,0 +1,16 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "lib": ["ESNext"],
+        "module": "Preserve",
+        "moduleResolution": "bundler",
+        "types": ["bun"],
+        "strict": true,
+        "skipLibCheck": true,
+        "declaration": true,
+        "noEmit": false,
+        "rootDir": "src/vendor/laya-ts",
+        "outDir": "dist/vendor/laya-ts"
+    },
+    "include": ["src/vendor/laya-ts/**/*.ts"]
+}

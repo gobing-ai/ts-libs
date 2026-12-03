@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { ProcessExecutor } from '@gobing-ai/ts-runtime';
+import { joinPath, type ProcessExecutor } from '@gobing-ai/ts-runtime';
 import {
     BUILTIN_MAKER_NAMES,
     type BuiltinMakerOptions,
@@ -14,6 +14,11 @@ import {
     parseDecisionCatalog,
     UnknownDecisionMakerError,
 } from '../src';
+import { q } from '../src/contract/types';
+
+/** Exported-ONNX model directories (task 0131): complete, and missing `head.onnx`. */
+const LAYA_MODEL = joinPath(import.meta.dir, 'fixtures', 'laya-model');
+const LAYA_MODEL_INCOMPLETE = joinPath(import.meta.dir, 'fixtures', 'laya-model-incomplete');
 
 /** ProcessExecutor stub: every call fails — registry tests resolve makers but never drive an ask. */
 class UnusedExecutor implements ProcessExecutor {
@@ -284,16 +289,61 @@ describe('DecisionMakerRegistry (AC1: makers registered by name)', () => {
         expect(await registry.resolve('laya-local')).toBe(maker); // memoised built-in
     });
 
-    test('laya-local without an agent fails with the provider agent error', async () => {
-        const registry = new DecisionMakerRegistry();
+    test('laya-local without an agent or a model directory fails naming LAYA_MODEL_DIR', async () => {
+        const registry = new DecisionMakerRegistry({ builtins: { env: {} } });
         const error = await registry.resolve('laya-local').then(
             () => undefined,
             (e: unknown) => e,
         );
         expect(error).toBeInstanceOf(DecisionConfigError);
-        expect((error as DecisionConfigError).variable).toBe('agent');
+        expect((error as DecisionConfigError).variable).toBe('LAYA_MODEL_DIR');
         // A failed factory is not memoised, so a later resolve retries and fails the same way.
         await expect(registry.resolve('laya-local')).rejects.toBeInstanceOf(DecisionConfigError);
+    });
+
+    test('AC2 — an incomplete model directory is a DecisionConfigError at resolve', async () => {
+        const registry = new DecisionMakerRegistry({
+            builtins: { env: {}, providerOptions: { 'laya-local': { modelDir: LAYA_MODEL_INCOMPLETE } } },
+        });
+        const error = await registry.resolve('laya-local').then(
+            () => undefined,
+            (e: unknown) => e,
+        );
+        expect(error).toBeInstanceOf(DecisionConfigError);
+        expect((error as DecisionConfigError).variable).toBe('LAYA_MODEL_DIR');
+        expect((error as Error).message).toContain('head.onnx');
+    });
+
+    test('AC2 — env LAYA_MODEL_DIR is the third resolution rung, and the default loader names onnxruntime-node', async () => {
+        // No providerOptions at all: the model directory can only come from the environment.
+        const registry = new DecisionMakerRegistry({ builtins: { env: { LAYA_MODEL_DIR: LAYA_MODEL } } });
+        const maker = await registry.resolve('laya-local');
+        expect(maker.driver).toBe('laya-local');
+        // onnxruntime-node is absent from the workspace, so the first ask rejects as a config error.
+        const error = await maker
+            .ask({ state: null, questions: { route: q.choice('Pick', { a: 'First', b: 'Second' }) } })
+            .then(
+                () => undefined,
+                (e: unknown) => e,
+            );
+        expect(error).toBeInstanceOf(DecisionConfigError);
+        expect((error as DecisionConfigError).variable).toBe('onnxruntime-node');
+        expect((error as Error).message).toContain('onnxruntime-node');
+    });
+
+    test('AC2 — DecisionHub reports an unusable laya-local as no-backend', async () => {
+        const registry = new DecisionMakerRegistry({
+            builtins: { env: { LAYA_MODEL_DIR: LAYA_MODEL } },
+        });
+        const hub = new DecisionHub({ registry, defaultMaker: 'laya-local', now: () => 0 });
+        hub.load(
+            await parseDecisionCatalog(
+                'version: 1\ndecisions:\n  route:\n    type: choice\n    criteria: { a: First, b: Second }\n    fallback: a\n',
+                'inline.yaml',
+            ),
+        );
+        const result = await hub.decide('route', {});
+        expect(result).toMatchObject({ reason: 'no-backend', source: 'default', value: 'a', maker: 'laya-local' });
     });
 
     test('llm-agent resolves lazily on injected driver options and keeps its driver identity', async () => {
@@ -479,4 +529,98 @@ describe('kev-local autoStart (task 0129, ADR-046)', () => {
         const env = calls[0]?.env as Record<string, string>;
         expect(env.KEV_API_KEY).toBe('k3y');
     }, 30_000);
+});
+
+describe('built-in readiness and configured-only registration (task 0132)', () => {
+    test('AC1 — configured() answers from static configuration and runs no factory, spawn, fetch or fs', () => {
+        const calls: string[] = [];
+        const executor = {
+            run: async () => {
+                calls.push('run');
+                throw new Error('readiness must never spawn');
+            },
+            runStreaming: () => {
+                calls.push('runStreaming');
+                throw new Error('readiness must never spawn');
+            },
+        } as never;
+        const fetchSpy = (() => {
+            calls.push('fetch');
+            throw new Error('readiness must never probe');
+        }) as unknown as typeof fetch;
+        const fileSystem = {
+            exists: () => {
+                calls.push('exists');
+                return true;
+            },
+        } as never;
+
+        const registry = new DecisionMakerRegistry({
+            builtins: {
+                // Only GEMINI_API_KEY is present: typesafe/clef/openai/laya-local stay unconfigured.
+                env: { GEMINI_API_KEY: 'k' },
+                providerOptions: {
+                    'kev-local': { autoStart: { kevDir: '/kev', executor, fetch: fetchSpy, fileSystem } },
+                },
+            },
+        });
+        let factoryRuns = 0;
+        registry.register('mine', () => {
+            factoryRuns += 1;
+            throw new Error('a custom factory is never consulted by configured()');
+        });
+
+        expect(registry.configured()).toEqual(['kev-local', 'llm-agent', 'fm-local', 'gemini', 'mine']);
+        expect(calls).toEqual([]);
+        expect(factoryRuns).toBe(0);
+    });
+
+    test('AC1 — an autoStart without kevDir is unconfigured', () => {
+        const registry = new DecisionMakerRegistry({
+            builtins: { env: {}, providerOptions: { 'kev-local': { autoStart: { kevDir: '' } } } },
+        });
+        expect(registry.configured()).toEqual(['llm-agent', 'fm-local']);
+    });
+
+    test('AC2 — only: "configured" registers exactly the configured built-ins', () => {
+        const registry = new DecisionMakerRegistry({ builtins: { env: {}, only: 'configured' } });
+        expect(registry.names()).toEqual(['kev-local', 'llm-agent', 'fm-local']);
+        // The unconfigured ones are gone, so has() and resolve() no longer know them.
+        expect(registry.has('typesafe')).toBe(false);
+        expect(registry.has('laya-local')).toBe(false);
+    });
+
+    test('AC2 — a name list registers exactly those, in BUILTIN_MAKER_NAMES order', () => {
+        const registry = new DecisionMakerRegistry({ builtins: { env: {}, only: ['gemini', 'typesafe'] } });
+        expect(registry.names()).toEqual(['typesafe', 'gemini']);
+    });
+
+    test('AC2 — an unknown name in only throws DecisionRegistryError before registering anything', () => {
+        expect(() => new DecisionMakerRegistry({ builtins: { env: {}, only: ['nope' as never] } })).toThrow(
+            DecisionRegistryError,
+        );
+    });
+
+    test('AC2 — without only, all eight register and construction reads no env', () => {
+        const reads: string[] = [];
+        const env = new Proxy({} as Record<string, string | undefined>, {
+            get: (_target, key) => {
+                if (typeof key === 'string') reads.push(key);
+                return undefined;
+            },
+        });
+        const registry = new DecisionMakerRegistry({ builtins: { env } });
+        expect(registry.names()).toEqual([...BUILTIN_MAKER_NAMES]);
+        expect(reads).toEqual([]);
+    });
+
+    test('R2 — only: "configured" reads the env once at construction, so a later change does not register more', () => {
+        const env: Record<string, string | undefined> = {};
+        const registry = new DecisionMakerRegistry({ builtins: { env, only: 'configured' } });
+        expect(registry.names()).toEqual(['kev-local', 'llm-agent', 'fm-local']);
+        env.TYPESAFE_API_KEY = 'k';
+        expect(registry.names()).toEqual(['kev-local', 'llm-agent', 'fm-local']);
+        // A default registry still answers the question freshly.
+        expect(new DecisionMakerRegistry({ builtins: { env } }).configured()).toContain('typesafe');
+    });
 });

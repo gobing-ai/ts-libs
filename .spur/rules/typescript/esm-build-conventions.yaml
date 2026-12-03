@@ -21,6 +21,9 @@ rules:
       - "scripts/**/*.ts"
     exclude:
       - "**/dist/**"
+      # Vendored laya-ts keeps its upstream `.js` specifiers (task 0131): they resolve to the
+      # sibling `.ts` under bundler resolution and emit unchanged.
+      - "**/src/vendor/**"
 
   - id: package-build-runs-dist-extension-fixer
     description: "Published package builds must run tsc, then the Bun TypeScript dist extension fixer."
@@ -35,9 +38,13 @@ rules:
             errors=0
             for f in packages/*/package.json; do
               script="$(bun -e 'const p = await Bun.file(process.argv[1]).json(); console.log(p.scripts?.build ?? "")' "$f")"
-              expected='tsc -p tsconfig.build.json && bun ../../scripts/builder.ts fix-dist-esm-extensions dist'
-              if [ "$script" != "$expected" ]; then
-                echo "INVALID: $f build script must be: $expected"
+              # First step is tsc, last step is the fixer; a middle step is allowed for a package
+              # that also compiles an isolated sub-tree (task 0131: tsc -p tsconfig.vendor.json).
+              first="${script%% && *}"
+              last="${script##* && }"
+              expected_last='bun ../../scripts/builder.ts fix-dist-esm-extensions dist'
+              if [ "$first" != 'tsc -p tsconfig.build.json' ] || [ "$last" != "$expected_last" ]; then
+                echo "INVALID: $f build script must start with 'tsc -p tsconfig.build.json' and end with '$expected_last'"
                 errors=$((errors + 1))
               fi
             done

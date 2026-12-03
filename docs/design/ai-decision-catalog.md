@@ -215,14 +215,25 @@ export interface BuiltinMakerOptions {
     readonly providerOptions?: BuiltinProviderOptions;
     /** Read lazily inside factories; defaults to getProcessEnv(). */
     readonly env?: Record<string, string | undefined>;
+    /**
+     * Registration filter (task 0132 R2): 'configured' registers only the statically configured
+     * built-ins, evaluated once at construction; a name list registers exactly those, in
+     * BUILTIN_MAKER_NAMES order (an unknown name throws DecisionRegistryError).
+     */
+    readonly only?: 'configured' | readonly BuiltinMakerName[];
 }
 
 export class DecisionMakerRegistry {
-    /** Pre-registers all eight BUILTIN_MAKER_NAMES unless `builtins: false`. */
+    /** Pre-registers all eight BUILTIN_MAKER_NAMES unless `builtins: false` (or `only` narrows them). */
     constructor(options?: { builtins?: BuiltinMakerOptions | false });
     register(name: string, source: MakerSource): this;   // DecisionRegistryError: bad name or already registered
     has(name: string): boolean;
     names(): string[];
+    /**
+     * Registered names whose static configuration is satisfied, in registration order (task 0132 R1).
+     * Pure: no factory run, no network, no filesystem, no spawn. Runtime availability is not modelled.
+     */
+    configured(): string[];
     resolve(name: string): Promise<DecisionMaker>;        // UnknownDecisionMakerError; factory errors propagate, not memoised
 }
 

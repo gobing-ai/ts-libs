@@ -87,7 +87,7 @@ matching `*DriverOptions`/`*DriverConfig` types.
 | `kev-local` | `createKevProvider` | `baseURL = 'http://127.0.0.1:8008'`, `model = 'kev-latest'`, `apiKey = 'local'` | any Kev served by `kev.serve` |
 | `llm-agent` | `createAgentProvider` | unchanged `AgentDriverOptions` (`agent?`, `samples?`, runner/detector ports) | the agent's |
 | `fm-local` | `createFmProvider` | unchanged `FmDriverOptions` | Apple system model |
-| `laya-local` | `createLayaProvider` | `agent: LayaPredictor` (required); no `model` (laya-ts `PredictOptions` has none); served model read from `result.model` | caller-loaded laya-ts checkpoint |
+| `laya-local` | `createLayaProvider` | `agent: LayaPredictor`, or `modelDir` + optional `device`/`loadAgent`/`fileSystem` (ADR-044 amendment, 2026-12-03); loaded lazily, memoised, disposed with the provider; no `model` (laya-ts `PredictOptions` has none); served model read from `result.model` | caller-loaded laya-ts agent, or the vendored laya-ts over an exported ONNX directory |
 | `clef` | `createClefProvider` | `accountId`, `apiToken`, `model = 'clef-flash'` | `clef`, `clef-flash`, `clef-omni` |
 | `gemini` | `createGeminiProvider` | `apiKey`, `baseURL?`, `model = 'gemini-decision-1'` | `gemini-decision-1` |
 | `openai` | `createOpenAIProvider` | `apiKey`, `baseURL?`, `model = 'gpt-6-luna'` | `gpt-6-luna` |

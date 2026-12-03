@@ -35,6 +35,9 @@ rules:
       - "**/types.ts"
       - "**/node_modules/**"
       - "**/tests/**"
+      # Vendored laya-ts (task 0131, ADR-044 amendment): upstream tests are not vendored; the
+      # behaviour this package relies on is covered at its own seam (providers/laya.test.ts).
+      - "**/src/vendor/**"
       # Pure type re-exports — no runtime behavior to test.
       - "**/span-context.ts"
       - "**/scheduler/action.ts"

@@ -300,3 +300,76 @@ describe('startKevServer (task 0128)', () => {
         resolveExit(0);
     });
 });
+
+describe('startKevServer onSpawn (task 0132 R3)', () => {
+    it('AC3 — reports the pid once, before readiness resolves', async () => {
+        const spawns: Array<{ pid: number }> = [];
+        const { child, exit } = fakeChild();
+        const { executor } = fakeExecutor(() => child);
+        let settled = false;
+        const start = startKevServer(
+            base({
+                executor,
+                // Never ready: the start promise must still be pending when onSpawn has run.
+                fetch: fakeFetch(['throw']),
+                pollIntervalMs: 1,
+                readyTimeoutMs: 2_000,
+                onSpawn: (spawned) => {
+                    spawns.push({ pid: spawned.pid });
+                    // The exit promise is the child's own, not an internal chain.
+                    void spawned.exited;
+                },
+            }),
+        );
+        void start.then(
+            () => {
+                settled = true;
+            },
+            () => {
+                settled = true;
+            },
+        );
+
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(spawns).toEqual([{ pid: 4242 }]);
+        expect(settled).toBe(false);
+
+        exit(0); // let the pending start settle so the test leaves no timer behind
+        await start.catch(() => undefined);
+    });
+
+    it('AC3 — never calls onSpawn for a reused server', async () => {
+        let calls = 0;
+        const { executor } = fakeExecutor(() => {
+            throw new Error('a reused server must not spawn');
+        });
+        const handle = await startKevServer(
+            base({
+                executor,
+                fetch: fakeFetch([200]),
+                onSpawn: () => {
+                    calls += 1;
+                },
+            }),
+        );
+        expect(handle.reused).toBe(true);
+        expect(calls).toBe(0);
+    });
+
+    it('AC3 — an onSpawn that throws does not reject startup', async () => {
+        const { child } = fakeChild();
+        const { executor } = fakeExecutor(() => child);
+        const handle = await startKevServer(
+            base({
+                executor,
+                fetch: fakeFetch(['throw', 200]),
+                onSpawn: () => {
+                    throw new Error('consumer bug');
+                },
+            }),
+        );
+        expect(handle.pid).toBe(4242);
+        expect(handle.reused).toBe(false);
+        await handle.dispose();
+    });
+});

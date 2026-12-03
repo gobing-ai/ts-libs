@@ -1,14 +1,16 @@
 ---
 schema_version: 1
 name: Self-loading laya-local provider from an exported ONNX model directory
-status: todo
+status: done
 template: feature-impl
 created_at: 2026-12-03T05:07:11.815Z
-updated_at: "2026-12-03T05:23:58.990Z"
+updated_at: "2026-12-03T06:36:42.093Z"
 feature_id: O
 
 priority: P2
 estimate_hours: 7
+done_forced: "false"
+done_reason: unforced close
 ---
 
 ## 0131. Self-loading laya-local provider from an exported ONNX model directory
@@ -41,20 +43,20 @@ Also stale: the `DecisionMakerRegistry.dispose` doc comment (`registry.ts:210-21
 
 ### Requirements
 
-- [ ] R1. `ts-ai-decision` ships laya-ts itself. Vendor the Apache-2.0 `laya-ts/src` tree pinned to tag `v0.5.12` (commit `a105ae3e`) under `packages/ai-decision/src/vendor/laya-ts/`, with its LICENSE and a `PROVENANCE.md` (repo, tag, commit SHA, refresh steps, list of local modifications). Consumers add no laya-ts dependency and do no git fetch. `onnxruntime-node` is an optional peer, never a hard dependency. The vendored tree passes `bun run spur-check` and `bun run build` through path-scoped exclusions only. The rest of the package keeps every gate unchanged.
-- [ ] R2. `createLayaProvider` accepts `{ modelDir: string; device?: 'cpu' | 'cuda'; loadAgent?: LayaAgentLoader }` as an alternative to `{ agent }`. With `modelDir`, the provider loads the agent lazily on the first ask, memoises it, retries after a failed load, and on `dispose` drops it (calling its `dispose()` only if present). The `{ agent }` form keeps working unchanged: it is validated as today and never disposed.
-- [ ] R3. The `laya-local` built-in resolves, in order: an explicit `agent` (unchanged path), then `providerOptions['laya-local'].modelDir`, then env `LAYA_MODEL_DIR`. If none is set, resolve throws `DecisionConfigError` naming `LAYA_MODEL_DIR`, built with the existing `missing()` helper (`registry.ts:62-64`). Resolve also throws `DecisionConfigError` when the directory lacks `rl_agent_config.json`, `encoder.onnx`, `head.onnx` or both tokenizer paths. A missing `onnxruntime-node` or any `Agent.load` failure rejects the ask with `DecisionConfigError` (cause attached), never a raw import or file error. `DecisionHub` reports all of these as `reason: 'no-backend'`.
-- [ ] R4. Amend ADR-044 with a dated entry: `laya-local` loads its own agent from an exported ONNX directory through the vendored laya-ts, the structural-port form stays for callers that already hold an agent, and the vendor path is exempt from Biome, runtime-boundaries and coverage gates. Update the README `laya-local` section (`packages/ai-decision/README.md:33,83-100,320`), `docs/design/ai-decision-consolidation.md:90` and the CHANGELOG. Fix the stale `dispose` comment (`registry.ts:210-215`).
+- [x] R1. `ts-ai-decision` ships laya-ts itself. Vendor the Apache-2.0 `laya-ts/src` tree pinned to tag `v0.5.12` (commit `a105ae3e`) under `packages/ai-decision/src/vendor/laya-ts/`, with its LICENSE and a `PROVENANCE.md` (repo, tag, commit SHA, refresh steps, list of local modifications). Consumers add no laya-ts dependency and do no git fetch. `onnxruntime-node` is an optional peer, never a hard dependency. The vendored tree passes `bun run spur-check` and `bun run build` through path-scoped exclusions only. The rest of the package keeps every gate unchanged.
+- [x] R2. `createLayaProvider` accepts `{ modelDir: string; device?: 'cpu' | 'cuda'; loadAgent?: LayaAgentLoader }` as an alternative to `{ agent }`. With `modelDir`, the provider loads the agent lazily on the first ask, memoises it, retries after a failed load, and on `dispose` drops it (calling its `dispose()` only if present). The `{ agent }` form keeps working unchanged: it is validated as today and never disposed.
+- [x] R3. The `laya-local` built-in resolves, in order: an explicit `agent` (unchanged path), then `providerOptions['laya-local'].modelDir`, then env `LAYA_MODEL_DIR`. If none is set, resolve throws `DecisionConfigError` naming `LAYA_MODEL_DIR`, built with the existing `missing()` helper (`registry.ts:62-64`). Resolve also throws `DecisionConfigError` when the directory lacks `rl_agent_config.json`, `encoder.onnx`, `head.onnx` or both tokenizer paths. A missing `onnxruntime-node` or any `Agent.load` failure rejects the ask with `DecisionConfigError` (cause attached), never a raw import or file error. `DecisionHub` reports all of these as `reason: 'no-backend'`.
+- [x] R4. Amend ADR-044 with a dated entry: `laya-local` loads its own agent from an exported ONNX directory through the vendored laya-ts, the structural-port form stays for callers that already hold an agent, and the vendor path is exempt from Biome, runtime-boundaries and coverage gates. Update the README `laya-local` section (`packages/ai-decision/README.md:33,83-100,320`), `docs/design/ai-decision-consolidation.md:90` and the CHANGELOG. Fix the stale `dispose` comment (`registry.ts:210-215`).
 
 **Out of scope / non-goals:** ONNX export automation (operator step, documented in the README), browser/WebGPU loading, HF-hub loading (the hub has no ONNX), `onnxruntime-web`, patching laya-ts behaviour, publishing a laya-ts fork to npm, and cutting a release (operator-run `bump-ver`).
 
 ### Acceptance Criteria
 
-- [ ] AC1 — laya-local loads its own agent from a model directory (req: R1, R2)
+- [x] AC1 — laya-local loads its own agent from a model directory (req: R1, R2)
   Given a fixture model directory and a `loadAgent` spy returning a fake predictor, When `createLayaProvider({ modelDir, loadAgent })` answers two asks and is then disposed, Then `loadAgent` ran once with `(modelDir, { device: 'cpu' })`, both answers map through `mapLayaAnswer`, the predictor's `dispose` (when present) was called, and a third ask after dispose loads again; a `loadAgent` that rejects once is retried on the next ask (`packages/ai-decision/tests/providers/laya.test.ts`).
-- [ ] AC2 — An unconfigured laya-local is a config error (req: R3)
+- [x] AC2 — An unconfigured laya-local is a config error (req: R3)
   Given no `agent`, no `modelDir` and no `LAYA_MODEL_DIR`, or a directory missing `head.onnx`, When the `laya-local` built-in resolves, Then it rejects with `DecisionConfigError`; and Given a complete fixture directory and the default loader in a workspace without `onnxruntime-node`, When the resolved maker is asked, Then it rejects with `DecisionConfigError` naming `onnxruntime-node`; and in every case `DecisionHub` reports `reason: 'no-backend'` (`packages/ai-decision/tests/registry.test.ts`).
-- [ ] AC3 — Consumers install nothing extra (req: R1, R4)
+- [x] AC3 — Consumers install nothing extra (req: R1, R4)
   Given the packed `ts-ai-decision` tarball, When it is installed in a clean temp project without laya-ts or onnxruntime, Then `import { createLayaProvider } from '@gobing-ai/ts-ai-decision'` succeeds without loading any vendored module, `dist/vendor/laya-ts/index.js` exists, and the tarball contains the laya-ts LICENSE and `PROVENANCE.md`.
 
 ### Q&A
@@ -113,15 +115,45 @@ Also stale: the `DecisionMakerRegistry.dispose` doc comment (`registry.ts:210-21
 
 ### Solution
 
-<!-- Filled during implementation: file:line change map and concise rationale. -->
+- `packages/ai-decision/src/vendor/laya-ts/` — laya-ts `src/*.ts` (15 files) and `LICENSE` at tag `v0.5.12` / commit `a105ae3e`, byte-identical; `PROVENANCE.md` records repo, tag, commit, license, the "no local modifications" fact and the refresh steps.
+- `packages/ai-decision/tsconfig.vendor.json` — upstream's `strict`-only settings, emits to `dist/vendor/laya-ts`. `tsconfig.json` / `tsconfig.build.json` exclude `src/vendor/**`; the package `build` script runs the vendor pass between the main `tsc` and `fix-dist-esm-extensions`, and `typecheck` adds `tsc -p tsconfig.vendor.json --noEmit`.
+- `src/providers/laya-loader.ts` — the `LayaAgentLoader` seam, `loadVendoredAgent` (any `Agent.load` failure becomes `DecisionConfigError` on `LAYA_MODEL_DIR` with the cause attached) and `defaultLayaAgentLoader` (probes `onnxruntime-node`, then imports the vendored tree). Both specifiers are widened to `string` so the package `tsc` resolves neither.
+- `src/providers/laya.ts:75-103` — `LayaProviderOptions` becomes `{ agent }` | `{ modelDir, device?, loadAgent?, fileSystem? }`; `assertModelDir` checks `rl_agent_config.json`, `encoder.onnx`, `head.onnx` and either tokenizer path at construction through the ts-runtime `FileSystem` seam. `createLayaProvider` memoises the in-flight load, clears it on rejection (retry on the next ask), and `dispose` awaits it, drops it and calls the agent's `dispose` only when present. `predict` / `mapLayaAnswer` are unchanged, so both forms share one answer path.
+- `src/registry.ts:130-147` — resolution order `agent` → `providerOptions['laya-local'].modelDir` → `LAYA_MODEL_DIR`, with `missing('laya-local', 'LAYA_MODEL_DIR')` when none is set; the stale warm-Python-worker `dispose` comment is corrected. `src/index.ts` adds `type LayaAgentLoader` / `LayaDevice` only — the vendored module is never re-exported or statically imported.
+- `packages/ai-decision/package.json:67-74` — `onnxruntime-node` is an optional peer; no dependency is added.
+- Gate exclusions are path-scoped to `**/src/vendor/**` only: `biome.json` `files.includes`, `bunfig.toml` coverage/path ignores, and `.spur/rules` `runtime-boundaries.yaml`, `external-api-boundaries.yaml`, `env-var-hygiene.yaml`, `esm-build-conventions.yaml` (rule scope, plus a build-script shape that still demands tsc first and the dist fixer last while allowing the vendor pass between), `structure/test-location.yaml`, `quality/coverage-gate.yaml`. The user-layer `typescript/output-boundaries.yaml` and `quality/tsdoc-exports.yaml` are overridden at the same relative path with the vendor exclusion, because layered discovery resolves a preset's rule set per relative path — otherwise their `no-console-output` / `every-export-has-tsdoc` copies would have kept scanning the tree.
+- Tests: AC1 in `tests/providers/laya.test.ts` (loads once, maps answers, disposes, reloads, device passthrough, retry, directory and tokenizer guards), AC2 in `tests/registry.test.ts` and `tests/providers/laya-loader.test.ts` (unconfigured, incomplete directory, env rung + missing `onnxruntime-node`, hub `no-backend`, vendored load mapping); fixtures under `tests/fixtures/laya-model/` and `tests/fixtures/laya-model-incomplete/`.
+- Docs: ADR-044 dated amendment (`docs/00_ADR.md`), `packages/ai-decision/README.md` (built-in table row, rewritten `### laya-local` section, registry dispose paragraph), `docs/design/ai-decision-consolidation.md` provider-factory row, CHANGELOG `[Unreleased] → Added`.
 
 ### Testing
 
-<!-- Filled during verification: commands run, outcomes, coverage claim or N/A. -->
+**Pipeline verify results**
+
+- Verdict: PASS (from verdict artifact)
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| R1 — `ts-ai-decision` ships laya-ts itself; vendored at v0.5.12/`a105ae3e` under `src/vendor/laya-ts/` with LICENSE + PROVENANCE; no consumer dependency or git fetch; `onnxruntime-node` optional peer only; vendored tree passes the gates through path-scoped exclusions and the rest of the package keeps every gate | MET | 15 upstream `.ts` files + `LICENSE` + `PROVENANCE.md` at `packages/ai-decision/src/vendor/laya-ts/PROVENANCE.md:6-13` (repo, tag, commit, license, "no local modifications", refresh steps); own build `packages/ai-decision/tsconfig.vendor.json:1-17` wired at `packages/ai-decision/package.json:43` and `:46`; peer at `packages/ai-decision/package.json:67-74`; no `dependencies` entry added; exclusions scoped to `**/src/vendor/**` only in `biome.json:19`, `bunfig.toml:12-13`, `.spur/rules/typescript/runtime-boundaries.yaml:17`, `.spur/rules/quality/coverage-gate.yaml:16`, et al.; `bun run spur-check` exit 0 |
+| R2 — `createLayaProvider` accepts `{ modelDir, device?, loadAgent? }` beside `{ agent }`; lazy first-ask load, memoised, retried after failure, dropped by `dispose` (agent `dispose()` only if present); `{ agent }` validated as today and never disposed | MET | union at `packages/ai-decision/src/providers/laya.ts:75`; guard `:87-103`; memoised load + retry `:272-290`; `dispose` `:354-366`; agent-form branch `:257-267` never sets `dispose`; proven by `packages/ai-decision/tests/providers/laya.test.ts` (loads once, retries, reloads after dispose, device passthrough, dispose via the maker seam) |
+| R3 — built-in resolves explicit `agent` → `modelDir` → `LAYA_MODEL_DIR`, else `DecisionConfigError` from `missing()`; also `DecisionConfigError` when a required file or both tokenizer paths are absent; a missing `onnxruntime-node` or any `Agent.load` failure rejects the ask with `DecisionConfigError` (cause attached); `DecisionHub` reports `no-backend` | MET | `packages/ai-decision/src/registry.ts:130-147` (`missing('laya-local','LAYA_MODEL_DIR')` at `:143`); file/tokenizer guard `packages/ai-decision/src/providers/laya.ts:87-103`; peer probe + wrapped load `packages/ai-decision/src/providers/laya-loader.ts:33-52`, `:54-69`; hub `no-backend` asserted in `packages/ai-decision/tests/registry.test.ts` (AC2 hub case) and via the existing chain test in `packages/ai-decision/tests/hub.test.ts:1700` |
+| R4 — ADR-044 dated amendment; README `laya-local` section, design doc line and CHANGELOG updated; stale `dispose` comment fixed | MET | `docs/00_ADR.md:949-964`; `packages/ai-decision/README.md:33` (built-in row), `:83-117` (rewritten section), `:341` (registry dispose); `docs/design/ai-decision-consolidation.md:90`; `CHANGELOG.md:11-20`; comment fixed at `packages/ai-decision/src/registry.ts:224-228` |
+
+| Acceptance Criteria | Status | Evidence Type | Evidence |
+|---------------------|--------|---------------|----------|
+| AC1 — model directory loads its own agent; `loadAgent` ran once with `(modelDir, { device: 'cpu' })`, answers map through `mapLayaAnswer`, predictor `dispose` called, a third ask reloads, a rejected load is retried | MET | test | `packages/ai-decision/tests/providers/laya.test.ts:199-370` (fixture `tests/fixtures/laya-model/`, five cases incl. retry and maker-seam dispose) |
+| AC2 — unconfigured / incomplete directory rejects with `DecisionConfigError`; default loader without `onnxruntime-node` rejects naming it; `DecisionHub` reports `no-backend` | MET | test | `packages/ai-decision/tests/registry.test.ts:292-347`, `packages/ai-decision/tests/providers/laya-loader.test.ts:1-68` |
+| AC3 — packed tarball installs in a clean project without laya-ts or onnxruntime; barrel import succeeds; `dist/vendor/laya-ts/index.js` present; tarball carries LICENSE and PROVENANCE | MET | command | `npm pack` → `bun add <tgz>` in a temp project → `import { createLayaProvider }` OK, `vendor emitted: true`, `vendor license: true`, `provenance: true`, and a configured ask rejects `DecisionConfigError` naming `onnxruntime-node`; build output `packages/ai-decision/dist/vendor/laya-ts/index.js` |
+- Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review
 
-<!-- Filled during review: P1-P4 findings, residual risk, and final disposition. -->
+<!-- spur:record-review -->
+
+**SECU findings** (pipeline verify step — verdict: PASS)
+
+| Priority | Dimension | Location | Finding |
+|----------|-----------|----------|----------|
+| P4 | — | — | No findings (verify verdict PASS) |
 
 ### References
 
@@ -133,4 +165,7 @@ Also stale: the `DecisionMakerRegistry.dispose` doc comment (`registry.ts:210-21
 ### History
 
 - 2026-12-03T05:07:24.669Z backlog → todo (system)
+- 2026-12-03T06:32:56.749Z todo → wip (system)
+- 2026-12-03T06:36:41.283Z wip → testing (system)
+- 2026-12-03T06:36:42.090Z testing → done (system)
 

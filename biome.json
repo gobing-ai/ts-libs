@@ -14,7 +14,8 @@
             "!**/tests/output",
             "!**/node_modules",
             "!docs/.tasks",
-            "!vendors/"
+            "!vendors/",
+            "!**/src/vendor"
         ]
     },
     "formatter": {

@@ -1,15 +1,17 @@
 ---
 schema_version: 1
 name: Side-effect-free maker readiness, configured-only built-ins and a supervisable kev-local spawn
-status: todo
+status: done
 template: feature-impl
 created_at: 2026-12-03T05:07:12.316Z
-updated_at: "2026-12-03T05:21:31.097Z"
+updated_at: "2026-12-03T06:42:43.671Z"
 feature_id: O
 
 priority: P2
 estimate_hours: 4
 dependencies: ["0131"]
+done_forced: "false"
+done_reason: unforced close
 ---
 
 ## 0132. Side-effect-free maker readiness, configured-only built-ins and a supervisable kev-local spawn
@@ -37,20 +39,20 @@ Requested by Spur (task 1529, 2026-12-02) under the same boundary: ts-libs owns 
 
 ### Requirements
 
-- [ ] R1. Add a side-effect-free readiness query, `registry.configured(): string[]`, in registration order. It returns the registered names whose static configuration is satisfied (credential, env value or required option present) without running a factory, touching the network or filesystem, or spawning. Each built-in declares its requirement in the same spec entry as its factory, so the check and the factory cannot drift. Custom registrations always count as configured.
-- [ ] R2. Add a construction option `builtins: { ..., only?: 'configured' | readonly BuiltinMakerName[] }`. `'configured'` registers only the built-ins that R1 deems configured, evaluated once at construction. A name list registers exactly those, in `BUILTIN_MAKER_NAMES` order; an unknown name throws `DecisionRegistryError`. When `only` is omitted, all eight stay registered and no env is read at construction, so existing callers are unchanged.
-- [ ] R3. Make the library-spawned Kev server supervisable. Add `KevServerOptions.onSpawn?: (child: { pid: number; exited: Promise<number | null> }) => void`. `startKevServer` calls it exactly once, synchronously right after the spawn and before readiness polling. It is never called for a reused server or a failed spawn, and an error it throws is caught and ignored. It flows to `kev-local` through `autoStart`. Document that consumers with their own supervisor should leave `autoStart` unset and run Kev themselves (ADR-045 mode).
-- [ ] R4. Update the README registry section (`packages/ai-decision/README.md`), `docs/design/ai-decision-catalog.md:221`, the CHANGELOG, and add a dated ADR-046 amendment for R3.
+- [x] R1. Add a side-effect-free readiness query, `registry.configured(): string[]`, in registration order. It returns the registered names whose static configuration is satisfied (credential, env value or required option present) without running a factory, touching the network or filesystem, or spawning. Each built-in declares its requirement in the same spec entry as its factory, so the check and the factory cannot drift. Custom registrations always count as configured.
+- [x] R2. Add a construction option `builtins: { ..., only?: 'configured' | readonly BuiltinMakerName[] }`. `'configured'` registers only the built-ins that R1 deems configured, evaluated once at construction. A name list registers exactly those, in `BUILTIN_MAKER_NAMES` order; an unknown name throws `DecisionRegistryError`. When `only` is omitted, all eight stay registered and no env is read at construction, so existing callers are unchanged.
+- [x] R3. Make the library-spawned Kev server supervisable. Add `KevServerOptions.onSpawn?: (child: { pid: number; exited: Promise<number | null> }) => void`. `startKevServer` calls it exactly once, synchronously right after the spawn and before readiness polling. It is never called for a reused server or a failed spawn, and an error it throws is caught and ignored. It flows to `kev-local` through `autoStart`. Document that consumers with their own supervisor should leave `autoStart` unset and run Kev themselves (ADR-045 mode).
+- [x] R4. Update the README registry section (`packages/ai-decision/README.md`), `docs/design/ai-decision-catalog.md:221`, the CHANGELOG, and add a dated ADR-046 amendment for R3.
 
 **Out of scope / non-goals:** runtime health probes (reachability, model presence, platform checks: `llm-agent`, `fm-local` and an un-started `kev-local` stay "configured" and surface `no-backend` at ask time), per-call readiness, process-group kill (the existing ADR-046 ceiling), and any change to `has`/`names`/`register`/`resolve` semantics.
 
 ### Acceptance Criteria
 
-- [ ] AC1 — Readiness is answered without running factories (req: R1)
+- [x] AC1 — Readiness is answered without running factories (req: R1)
   Given `builtins: { env: { GEMINI_API_KEY: 'k' } }`, a custom `register('mine', spy)`, and `kev-local` `autoStart` with fake `executor`/`fetch`/`fileSystem` spies, When `registry.configured()` is called, Then it returns exactly `['kev-local', 'llm-agent', 'fm-local', 'gemini', 'mine']`, and no factory spy, executor, fetch or filesystem spy was invoked; with `autoStart: { kevDir: '' }` `kev-local` is absent (`packages/ai-decision/tests/registry.test.ts`).
-- [ ] AC2 — Only configured built-ins are registered on request (req: R2)
+- [x] AC2 — Only configured built-ins are registered on request (req: R2)
   Given `builtins: { env: {}, only: 'configured' }`, When `names()` is read, Then it is `['kev-local', 'llm-agent', 'fm-local']` (`typesafe`, `laya-local`, `clef`, `gemini`, `openai` absent); given `only: ['gemini', 'typesafe']` it is `['typesafe', 'gemini']`; given `only: ['nope']` construction throws `DecisionRegistryError`; and with no `only`, all eight are present and an env getter spy was not read at construction (`packages/ai-decision/tests/registry.test.ts`).
-- [ ] AC3 — A library-spawned Kev server reports its pid (req: R3)
+- [x] AC3 — A library-spawned Kev server reports its pid (req: R3)
   Given `startKevServer` with an `onSpawn` spy, a fake executor child with pid `5555` and a readiness probe that never answers 200, When the server is spawned, Then `onSpawn` was called once with `pid: 5555` **before** readiness resolved (asserted while the start promise is still pending); a reused server (first probe 200) never calls it; an `onSpawn` that throws does not reject startup (`packages/ai-decision/tests/providers/kev-server.test.ts`).
 
 ### Q&A
@@ -108,15 +110,41 @@ Requested by Spur (task 1529, 2026-12-02) under the same boundary: ts-libs owns 
 
 ### Solution
 
-<!-- Filled during implementation: file:line change map and concise rationale. -->
+- `packages/ai-decision/src/registry.ts:78-118` — `BuiltinSpec` (`missing()` + `create()`) and the `builtinSpec(name, requirement, create)` wrapper, which makes the requirement the single source of the "missing X" error, so `configured()` and `resolve()` cannot disagree. `:106-232` is the eight-entry spec table (requirement + factory per built-in; every requirement reads options and the lazy `env()` only, so readiness never performs I/O), `:234-253` `selectBuiltins` applies `only` (`'configured'` filters by `missing()`, a name list is validated against `BUILTIN_MAKER_NAMES` and ordered by it, an unknown name throws `DecisionRegistryError`), and `:292-306` `configured()` filters `names()` through the captured requirements with custom registrations passing. The constructor now just loops the table; the eight inline factories and their duplicated key checks are gone, and every existing error message is byte-identical (the untouched registry tests are the drift guard).
+- `packages/ai-decision/src/registry.ts:47-60`, `:279-291` — `BuiltinMakerOptions.only` (documented as the one construction-time env read) and the `builtinMissing` map captured at registration.
+- `packages/ai-decision/src/providers/kev-server.ts:48-59` — `KevServerOptions.onSpawn`, documented as fired once, synchronously, after the spawn and before readiness, never for a reused server or a pid-less spawn, with consumer errors swallowed. `:188-197` is the call site immediately after the `runStreaming` try/catch, passing the child's own `pid` and `exited`. `kev-local` reaches it through the existing `autoStart` spread, so the registry needed no change for R3.
+- Tests: AC1/AC2/R2 in `packages/ai-decision/tests/registry.test.ts` (pure-readiness spies on factory/executor/`fetch`/`fileSystem`, the two `only` forms, the unknown-name throw, no env read without `only`, and the once-at-construction read), AC3 in `packages/ai-decision/tests/providers/kev-server.test.ts` (pid reported while the start promise is still pending, nothing for a reused server, a throwing `onSpawn` does not reject startup).
+- Docs: `packages/ai-decision/README.md` (new readiness paragraph with `configured()` / `only` examples, `kev-local` supervision row), `docs/design/ai-decision-catalog.md:218-240` (`BuiltinMakerOptions.only`, `configured()`, `only`-aware constructor), `docs/00_ADR.md:1008-1022` (ADR-046 amendment for `onSpawn`), CHANGELOG `[Unreleased] → Added`.
 
 ### Testing
 
-<!-- Filled during verification: commands run, outcomes, coverage claim or N/A. -->
+**Pipeline verify results**
+
+- Verdict: PASS (from verdict artifact)
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| R1 — `registry.configured(): string[]` in registration order, returning names whose static configuration is satisfied, with no factory run, no network, no filesystem and no spawn; each built-in declares its requirement beside its factory so the two cannot drift; custom registrations always count as configured | MET | `packages/ai-decision/src/registry.ts:78-118` (`BuiltinSpec` + `builtinSpec` wrapper making the requirement the only source of the "missing X" error), `:106-232` (the eight requirements: options + lazy `env()` only), `:300-306` (`configured()` filters `names()`; a custom name has no captured requirement and passes); proven by `packages/ai-decision/tests/registry.test.ts:535-575` with factory / executor / `fetch` / `fileSystem` spies asserted untouched |
+| R2 — `builtins: { only?: 'configured' | readonly BuiltinMakerName[] }`; `'configured'` evaluated once at construction; a name list registers exactly those in `BUILTIN_MAKER_NAMES` order with `DecisionRegistryError` for an unknown name; omitting `only` keeps all eight and reads no env at construction | MET | `packages/ai-decision/src/registry.ts:60-67` (option, documented as the one construction-time env read), `:234-253` (`selectBuiltins`), `:278-292` (constructor loops the table); proven by `tests/registry.test.ts:577-625`, including the `Proxy` env that records zero reads by default and the once-only read under `'configured'` |
+| R3 — `KevServerOptions.onSpawn?: (child: { pid: number; exited: Promise<number | null> }) => void`, called exactly once, synchronously, right after the spawn and before readiness; never for a reused server or a failed spawn; an error it throws is caught and ignored; it reaches `kev-local` through `autoStart`; consumers with their own supervisor are told to prefer no `autoStart` | MET | `packages/ai-decision/src/providers/kev-server.ts:48-59` (option and its contract) and `:188-197` (call site after the `runStreaming` try/catch, passing the child's own `pid`/`exited`, inside `try/catch {}`); `autoStart` is spread unchanged into `startKevServer` at `packages/ai-decision/src/registry.ts:142-158`, so no registry change was needed; proven by `tests/providers/kev-server.test.ts:304-374` (pid observed while the start promise is still pending, nothing on reuse, a throwing `onSpawn` does not reject) |
+| R4 — README registry section, `docs/design/ai-decision-catalog.md:221`, CHANGELOG, and a dated ADR-046 amendment | MET | `packages/ai-decision/README.md:341-356` (readiness paragraph with both `only` forms), `:81` (`kev-local` supervision row), `:82` (production guidance updated to name `onSpawn`); `docs/design/ai-decision-catalog.md:218-240` (`only` + `configured()` in the interface block); `docs/00_ADR.md:1008-1022`; `CHANGELOG.md:13-19` |
+
+| Acceptance Criteria | Status | Evidence Type | Evidence |
+|---------------------|--------|---------------|----------|
+| AC1 — readiness answered without running factories; `['kev-local','llm-agent','fm-local','gemini','mine']` for the given env; `autoStart: { kevDir: '' }` excludes `kev-local` | MET | test | `packages/ai-decision/tests/registry.test.ts:535-586` (spies on the custom factory, `runStreaming`, `fetch` and `exists` all asserted empty) |
+| AC2 — `only: 'configured'` → `['kev-local','llm-agent','fm-local']`; `only: ['gemini','typesafe']` → `['typesafe','gemini']`; `only: ['nope']` throws `DecisionRegistryError`; no `only` → all eight with no env read | MET | test | `packages/ai-decision/tests/registry.test.ts:588-625` |
+| AC3 — `onSpawn` called once with `pid: 5555`-style pid before readiness resolves; a reused server never calls it; a throwing `onSpawn` does not reject startup | MET | test | `packages/ai-decision/tests/providers/kev-server.test.ts:304-374` (fake child pid `4242`; "settled === false" asserted while still pending, then the child is exited to settle) |
+- Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review
 
-<!-- Filled during review: P1-P4 findings, residual risk, and final disposition. -->
+<!-- spur:record-review -->
+
+**SECU findings** (pipeline verify step — verdict: PASS)
+
+| Priority | Dimension | Location | Finding |
+|----------|-----------|----------|----------|
+| P4 | — | — | No findings (verify verdict PASS) |
 
 ### References
 
@@ -127,4 +155,7 @@ Requested by Spur (task 1529, 2026-12-02) under the same boundary: ts-libs owns 
 ### History
 
 - 2026-12-03T05:07:24.951Z backlog → todo (system)
+- 2026-12-03T06:41:50.600Z todo → wip (system)
+- 2026-12-03T06:42:42.884Z wip → testing (system)
+- 2026-12-03T06:42:43.668Z testing → done (system)
 

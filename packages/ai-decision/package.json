@@ -1,7 +1,7 @@
 {
     "name": "@gobing-ai/ts-ai-decision",
     "version": "0.9.0",
-    "description": "@gobing-ai/ts-ai-decision — Declarative YAML decision catalog over the ts-ai-runner DecisionMaker surface.",
+    "description": "@gobing-ai/ts-ai-decision \u2014 Declarative YAML decision catalog over the ts-ai-runner DecisionMaker surface.",
     "keywords": [
         "typescript",
         "ai",
@@ -40,15 +40,15 @@
         "README.md"
     ],
     "scripts": {
-        "build": "tsc -p tsconfig.build.json && bun ../../scripts/builder.ts fix-dist-esm-extensions dist",
+        "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.vendor.json && bun ../../scripts/builder.ts fix-dist-esm-extensions dist",
         "test": "NODE_ENV=test bun test --coverage --coverage-dir=.coverage --reporter=dots",
         "test:full": "NODE_ENV=test bun test --update-snapshots --coverage --coverage-dir=.coverage",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc --noEmit && tsc -p tsconfig.vendor.json --noEmit",
         "lint": "biome check . && bun run typecheck",
         "format": "biome check . --write",
         "check": "bun run lint && bun run test",
         "prepublishOnly": "bun ../../scripts/builder.ts check-publish-manifest . && bun run build",
-        "release": "echo 'Manual publish is disabled. Releases go through GitHub Actions via Trusted Publishing — push a tag: git tag @gobing-ai/ts-ai-decision-v<version> && git push --tags' && exit 1"
+        "release": "echo 'Manual publish is disabled. Releases go through GitHub Actions via Trusted Publishing \u2014 push a tag: git tag @gobing-ai/ts-ai-decision-v<version> && git push --tags' && exit 1"
     },
     "dependencies": {
         "@gobing-ai/ts-ai-runner": "workspace:*",
@@ -63,5 +63,13 @@
     },
     "publishConfig": {
         "access": "public"
+    },
+    "peerDependencies": {
+        "onnxruntime-node": ">=1.31.1"
+    },
+    "peerDependenciesMeta": {
+        "onnxruntime-node": {
+            "optional": true
+        }
     }
 }

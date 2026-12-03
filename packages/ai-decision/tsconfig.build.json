@@ -1,7 +1,7 @@
 {
     "extends": "./tsconfig.json",
     "include": ["src/**/*.ts"],
-    "exclude": ["tests/**/*.ts"],
+    "exclude": ["tests/**/*.ts", "src/vendor/**"],
     "compilerOptions": {
         "noEmit": false,
         "emitDeclarationOnly": false,

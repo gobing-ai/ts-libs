@@ -946,7 +946,25 @@ any MLX package. The caller loads the ONNX checkpoint with laya-ts.
 and its Hugging Face repo ships no ONNX bundle, so a structural port is the only dependency-free
 integration.
 
-**Detail:** `docs/design/ai-decision-consolidation.md` § Provider factories; feature O4.
+**Amendment (2026-12-03) — `laya-local` also loads its own agent.** The structural port stays for
+callers that already hold a `laya-ts` agent, and it rises to the default: `createLayaProvider` also
+accepts `{ modelDir, device?, loadAgent? }` and loads the agent itself on the first ask (memoised,
+retried after a failed load, disposed with the provider). The `laya-local` built-in resolves an
+explicit `agent`, then `providerOptions['laya-local'].modelDir`, then `LAYA_MODEL_DIR`, and throws
+`DecisionConfigError` naming `LAYA_MODEL_DIR` when none is set.
+
+The laya-ts source is **vendored** at tag `v0.5.12` (commit `a105ae3e`) under
+`packages/ai-decision/src/vendor/laya-ts/` with its Apache-2.0 `LICENSE` and a `PROVENANCE.md`, built
+by its own `tsconfig.vendor.json` into `dist/vendor/laya-ts/` and imported through a variable
+specifier so the package `tsc` never follows it. `onnxruntime-node` stays an optional peer, never a
+dependency. The vendored tree is exempt from Biome, the `runtime-boundaries` rules and the per-file
+coverage gate through **path-scoped** exclusions only (`packages/ai-decision/src/vendor/**`); every
+other package and every other file keeps every gate unchanged. Reasons: upstream code fails
+`noExplicitAny`, imports `node:*` directly and predates the repo's stricter tsconfig, and "fixing"
+vendor code would make refreshes unreviewable. Task 0131.
+
+**Detail:** `docs/design/ai-decision-consolidation.md` § Provider factories; feature O4; vendored-
+tree provenance in `packages/ai-decision/src/vendor/laya-ts/PROVENANCE.md` (task 0131).
 
 ---
 
@@ -986,6 +1004,17 @@ easy versions leak processes or block on full pipes. The readiness signal is che
 - The library never clones the repo, installs `uv`, or provisions weights.
 - The spawn passes `--fallback <run>`, so upstream never silently serves `runs/smoke` instead of the requested run.
 - Dispose relies on `uv` forwarding SIGTERM, verified on uv 0.11.28. The SIGKILL escalation reaches only `uv` and may orphan python; a `runStreaming` process-group option is the upgrade path and needs operator approval (shared ts-runtime).
+
+**Amendment (2026-12-03) — a spawned server is supervisable.** `KevServerOptions` gains
+`onSpawn(child: { pid, exited })`, called once, synchronously, right after the child is spawned and
+**before** readiness polling (which can take up to `readyTimeoutMs` = 600 s). Without it a consumer's
+own supervisor could not record the child until `startKevServer` resolved, so a consumer crash in
+that window orphaned an unrecorded process. It is never called for a reused server, for a failed
+spawn, or for a spawn that reports no pid; an error it throws is swallowed, because supervision is
+advisory and a consumer bug must not break startup. It reaches `kev-local` through the existing
+`autoStart` spread, and direct `startKevServer` callers get it too. A consumer with its own
+supervisor should still leave `autoStart` unset and run Kev itself (ADR-045 mode); the SIGKILL
+ceiling above is unchanged. Task 0132.
 
 **Detail:** `docs/design/kev-server-lifecycle.md`.
 

@@ -1,17 +1,19 @@
 /**
- * The local Laya provider (ADR-044) — a structural port over a caller-loaded `laya-ts` agent.
- * `laya-ts` is unpublished and its HF repo ships no ONNX weights, so no dependency is taken: the
- * caller loads the agent itself and passes it in, and this file only translates between the neutral
- * decision contract and the laya-ts shapes.
+ * The local Laya provider (ADR-044) — a structural port over a caller-loaded `laya-ts` agent, plus a
+ * self-loading form over an exported ONNX model directory (task 0131). `laya-ts` is unpublished, so
+ * its source is vendored under `src/vendor/laya-ts/` and loaded lazily; this file translates between
+ * the neutral decision contract and the laya-ts shapes and owns the load lifecycle.
  *
  * The question and answer mappings moved here from the retired `laya-mlx` package, which had been
  * validated against the same field names. The MLX clients are not ported: the predictor seam is the
  * caller's.
  */
 
+import { createNodeFileSystem, type FileSystem, joinPath } from '@gobing-ai/ts-runtime';
 import { DecisionBackendError, DecisionConfigError, DecisionRequestError } from '../contract/errors';
 import type { Answer, DecisionProvider, DecisionState, Desc, Question } from '../contract/types';
 import { validateAnswers, validateQuestions } from '../contract/validation';
+import { defaultLayaAgentLoader, type LayaAgentLoader, type LayaDevice } from './laya-loader';
 
 /** One question in the laya-ts shape (`agent.ts:211+` at v0.5.12). */
 export type LayaQuestionDef = {
@@ -50,10 +52,53 @@ export interface LayaPredictor {
     predict(state: string, questions: Record<string, LayaQuestionDef>): Promise<LayaSystemOneResult>;
 }
 
-/** Construction options for {@link createLayaProvider}. */
-export interface LayaProviderOptions {
-    /** A loaded laya-ts agent. The provider never constructs or disposes it. */
+/** `{ agent }` form of {@link LayaProviderOptions}: a caller-loaded agent. Never constructed or disposed here. */
+export interface LayaAgentOptions {
     agent: LayaPredictor;
+}
+
+/**
+ * `{ modelDir }` form of {@link LayaProviderOptions}: the provider loads the agent itself on the
+ * first ask, memoises it, retries after a failed load and disposes it (R2).
+ */
+export interface LayaModelDirOptions {
+    modelDir: string;
+    /** Inference device passed to `Agent.load`; default `cpu` (CUDA is opt-in). */
+    device?: LayaDevice;
+    /** Agent-loading seam; default {@link defaultLayaAgentLoader}. */
+    loadAgent?: LayaAgentLoader;
+    /** Filesystem seam for the model-directory guard; default `createNodeFileSystem()`. */
+    fileSystem?: FileSystem;
+}
+
+/** Construction options for {@link createLayaProvider}: an agent, or a model directory to load one from. */
+export type LayaProviderOptions = LayaAgentOptions | LayaModelDirOptions;
+
+/** Files an exported laya model directory must hold (`laya-ts/scripts/export_onnx.py`). */
+const LAYA_MODEL_FILES = ['rl_agent_config.json', 'encoder.onnx', 'head.onnx'] as const;
+
+/** laya-ts accepts either tokenizer location (`providers.ts:206` at v0.5.12). */
+const LAYA_TOKENIZER_PATHS = ['tokenizer.json', joinPath('tokenizer', 'tokenizer.json')] as const;
+
+/**
+ * Reject a model directory that cannot hold an exported laya model, at construction (R2/R3). The check
+ * is synchronous: an async `FileSystem` defers the failure to the load, which surfaces it the same way.
+ */
+function assertModelDir(modelDir: string, fileSystem: FileSystem): void {
+    if (typeof modelDir !== 'string' || modelDir.length === 0) {
+        throw new DecisionConfigError("The 'laya-local' provider requires a non-empty modelDir.", 'modelDir');
+    }
+    for (const file of LAYA_MODEL_FILES) {
+        if (fileSystem.exists(joinPath(modelDir, file)) === false) {
+            throw new DecisionConfigError(`laya-local: '${file}' is missing from ${modelDir}`, 'LAYA_MODEL_DIR');
+        }
+    }
+    if (LAYA_TOKENIZER_PATHS.every((file) => fileSystem.exists(joinPath(modelDir, file)) === false)) {
+        throw new DecisionConfigError(
+            `laya-local: neither tokenizer.json nor tokenizer/tokenizer.json is present in ${modelDir}`,
+            'LAYA_MODEL_DIR',
+        );
+    }
 }
 
 const DEFAULT_INSTRUCTIONS = {
@@ -189,19 +234,58 @@ export function mapLayaAnswer(question: Question, rawAnswer: unknown): Answer {
 }
 
 /**
- * Build the `laya-local` provider over a caller-supplied agent (R1). The agent is validated at
- * construction, so a missing or unusable one fails before any request; the provider never calls
- * `dispose` on it because it does not own it.
+ * Build the `laya-local` provider (R1/R2). Options are validated at construction, so a missing or
+ * unusable agent — or an unusable model directory — fails before any request. In the `{ agent }`
+ * form the provider never calls `dispose` on it because it does not own it; in the `{ modelDir }`
+ * form it owns the agent it loads and drops it on `dispose`.
  */
 export function createLayaProvider(options: LayaProviderOptions): DecisionProvider {
-    const agent = options?.agent as unknown;
-    if (agent === null || typeof agent !== 'object' || typeof (agent as LayaPredictor).predict !== 'function') {
-        throw new DecisionConfigError(
-            "The 'laya-local' provider requires { agent } — a loaded laya-ts agent exposing predict().",
-            'agent',
-        );
+    const opts = (options ?? {}) as {
+        agent?: unknown;
+        modelDir?: unknown;
+        device?: LayaDevice;
+        loadAgent?: LayaAgentLoader;
+        fileSystem?: FileSystem;
+    };
+    const modelDir = typeof opts.modelDir === 'string' ? opts.modelDir : undefined;
+    const device = opts.device ?? 'cpu';
+    const loadAgent = opts.loadAgent ?? defaultLayaAgentLoader;
+    let predictor: LayaPredictor | undefined;
+    let load: (() => Promise<LayaPredictor>) | undefined;
+    let loading: Promise<LayaPredictor> | undefined;
+
+    if (modelDir === undefined) {
+        const agent = opts.agent as unknown;
+        if (agent === null || typeof agent !== 'object' || typeof (agent as LayaPredictor).predict !== 'function') {
+            throw new DecisionConfigError(
+                "The 'laya-local' provider requires { agent } — a loaded laya-ts agent exposing predict() — or { modelDir } to load one from an exported ONNX directory.",
+                'agent',
+            );
+        }
+        predictor = agent as LayaPredictor;
+    } else {
+        assertModelDir(modelDir, opts.fileSystem ?? createNodeFileSystem());
+        load = () => loadAgent(modelDir, { device });
     }
-    const predictor = agent as LayaPredictor;
+
+    /** The agent for this ask: loaded at most once, retried after a failed load, dropped by `dispose`. */
+    async function resolvePredictor(): Promise<LayaPredictor> {
+        if (predictor !== undefined) return predictor;
+        // `load` exists exactly when `predictor` may still be loaded (the `{ modelDir }` branch).
+        if (loading === undefined) {
+            loading = (load as () => Promise<LayaPredictor>)().then(
+                (loaded) => {
+                    predictor = loaded;
+                    return loaded;
+                },
+                (cause: unknown) => {
+                    loading = undefined; // a failed load is retried by the next ask
+                    throw cause;
+                },
+            );
+        }
+        return await loading;
+    }
 
     async function askWithResult(req: {
         state: DecisionState;
@@ -224,8 +308,9 @@ export function createLayaProvider(options: LayaProviderOptions): DecisionProvid
                   : JSON.stringify(req.state);
 
         let result: LayaSystemOneResult;
+        const active = await resolvePredictor();
         try {
-            result = await predictor.predict(state, questions);
+            result = await active.predict(state, questions);
         } catch (cause) {
             throw new DecisionBackendError(
                 `laya agent predict() failed: ${cause instanceof Error ? cause.message : String(cause)}`,
@@ -256,7 +341,7 @@ export function createLayaProvider(options: LayaProviderOptions): DecisionProvid
             : { answers };
     }
 
-    return {
+    const provider: DecisionProvider = {
         name: 'laya-local',
         async ask(req) {
             return (await askWithResult(req)).answers;
@@ -265,4 +350,17 @@ export function createLayaProvider(options: LayaProviderOptions): DecisionProvid
             return await askWithResult(req);
         },
     };
+    if (modelDir !== undefined) {
+        // Owned agent: wait out an in-flight load (its rejection is not this call's failure), drop it,
+        // and dispose the agent only when it has a dispose (laya-ts v0.5.12 Agent has none).
+        provider.dispose = async () => {
+            const inFlight = loading;
+            loading = undefined;
+            if (inFlight !== undefined) await inFlight.catch(() => undefined);
+            const owned = predictor as (LayaPredictor & { dispose?: () => void | Promise<void> }) | undefined;
+            predictor = undefined;
+            if (typeof owned?.dispose === 'function') await owned.dispose();
+        };
+    }
+    return provider;
 }

@@ -23,6 +23,9 @@ export * from './providers/gemini';
 export * from './providers/kev';
 export * from './providers/kev-server';
 export * from './providers/laya';
+// The loading seam only. The vendored laya-ts module is never re-exported and never imported
+// statically, so a dependency-free consumer still pays nothing for `sideEffects: false`.
+export type { LayaAgentLoader, LayaDevice } from './providers/laya-loader';
 export * from './providers/llm-agent';
 export * from './providers/openai';
 export * from './providers/typesafe';

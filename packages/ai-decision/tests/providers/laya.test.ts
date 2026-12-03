@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { joinPath } from '@gobing-ai/ts-runtime';
+import { type FileSystem, joinPath } from '@gobing-ai/ts-runtime';
 import {
     createDecisionMaker,
     createLayaProvider,
     DecisionBackendError,
     DecisionConfigError,
+    type LayaPredictor,
     type LayaQuestionDef,
     type LayaSystemOneResult,
     mapLayaAnswer,
@@ -192,5 +193,181 @@ describe('laya-local provider (task 0125)', () => {
         }) as ScoreAnswer;
         expect(answer.score).toBe(1);
         expect(answer.legend).toEqual({ 0: 'low', 1: 'high' });
+    });
+});
+
+describe('laya-local model-dir loading (task 0131 AC1)', () => {
+    const MODEL_DIR = joinPath(import.meta.dir, '..', 'fixtures', 'laya-model');
+    const INCOMPLETE_DIR = joinPath(import.meta.dir, '..', 'fixtures', 'laya-model-incomplete');
+    const QUESTIONS = {
+        route: q.choice('Pick a route', { a: 'First', b: 'Second' }),
+        severity: q.score('Rate severity', ['low', 'medium', 'high']),
+        ship: q.noul('Ship it?'),
+    };
+
+    /** A loaded-agent stub recording asks and dispose calls. */
+    function ownedPredictor(failFirst = false) {
+        const asks: string[] = [];
+        let disposed = 0;
+        let calls = 0;
+        return {
+            asks,
+            get disposed() {
+                return disposed;
+            },
+            async load(): Promise<LayaPredictor> {
+                calls += 1;
+                if (failFirst && calls === 1) throw new Error('model not readable');
+                const loaded: LayaPredictor & { dispose(): void } = {
+                    async predict(state: string) {
+                        asks.push(state);
+                        return fixture;
+                    },
+                    dispose() {
+                        disposed += 1;
+                    },
+                };
+                return loaded;
+            },
+        };
+    }
+
+    it('loads once on the first ask, maps answers, disposes the owned agent, and reloads after dispose', async () => {
+        const stub = ownedPredictor();
+        const loads: Array<{ modelDir: string; opts: { device: string } }> = [];
+        const provider = createLayaProvider({
+            modelDir: MODEL_DIR,
+            loadAgent: async (modelDir, opts) => {
+                loads.push({ modelDir, opts });
+                return await stub.load();
+            },
+        });
+
+        const first = await provider.ask({ state: 'context', questions: QUESTIONS });
+        const second = await provider.ask({ state: 'context', questions: QUESTIONS });
+        expect(loads).toEqual([{ modelDir: MODEL_DIR, opts: { device: 'cpu' } }]);
+        expect(stub.asks).toEqual(['context', 'context']);
+        // Both asks map through the same path as the { agent } form — the recorded fixture answers.
+        expect(first.route).toEqual({
+            kind: 'choice',
+            label: 'b',
+            confidence: 0.88,
+            probabilities: { a: 0.12, b: 0.88 },
+        });
+        expect(second.ship).toEqual({ kind: 'noul', probability: 0.76 });
+        expect(stub.disposed).toBe(0);
+
+        await provider.dispose?.();
+        expect(stub.disposed).toBe(1);
+
+        // R2: dispose drops the agent, so the next ask loads again.
+        await provider.ask({ state: 'context', questions: QUESTIONS });
+        expect(loads).toHaveLength(2);
+    });
+
+    it('passes an explicit device through to the loader', async () => {
+        const stub = ownedPredictor();
+        const loads: Array<{ device: string }> = [];
+        const provider = createLayaProvider({
+            modelDir: MODEL_DIR,
+            device: 'cuda',
+            loadAgent: async (_modelDir, opts) => {
+                loads.push(opts);
+                return await stub.load();
+            },
+        });
+        await provider.ask({ state: null, questions: QUESTIONS });
+        expect(loads).toEqual([{ device: 'cuda' }]);
+    });
+
+    it('disposes the loaded agent through the maker seam, so registry.dispose reaches it', async () => {
+        const stub = ownedPredictor();
+        const provider = createLayaProvider({ modelDir: MODEL_DIR, loadAgent: async () => await stub.load() });
+        const maker = createDecisionMaker({ provider });
+        await maker.ask({ state: null, questions: QUESTIONS });
+        await maker.dispose?.();
+        expect(stub.disposed).toBe(1);
+    });
+
+    it('retries a failed load on the next ask instead of memoising the failure', async () => {
+        const stub = ownedPredictor(true);
+        let calls = 0;
+        const provider = createLayaProvider({
+            modelDir: MODEL_DIR,
+            loadAgent: async () => {
+                calls += 1;
+                return await stub.load();
+            },
+        });
+        const error = await provider.ask({ state: null, questions: QUESTIONS }).then(
+            () => undefined,
+            (e: unknown) => e,
+        );
+        expect((error as Error).message).toBe('model not readable');
+        expect(calls).toBe(1);
+
+        const answers = await provider.ask({ state: null, questions: QUESTIONS });
+        expect(answers.route?.kind).toBe('choice');
+        expect(calls).toBe(2);
+    });
+
+    it('validates the model directory at construction', () => {
+        for (const [modelDir, missingFile] of [
+            [INCOMPLETE_DIR, 'head.onnx'],
+            [joinPath(import.meta.dir, '..', 'fixtures', 'no-such-laya-model'), 'rl_agent_config.json'],
+        ] as const) {
+            let error: unknown;
+            try {
+                createLayaProvider({ modelDir, loadAgent: async () => ({ predict: async () => fixture }) });
+            } catch (e) {
+                error = e;
+            }
+            expect(error).toBeInstanceOf(DecisionConfigError);
+            expect((error as DecisionConfigError).variable).toBe('LAYA_MODEL_DIR');
+            expect((error as Error).message).toContain(missingFile);
+        }
+    });
+
+    it('rejects an empty modelDir naming modelDir', () => {
+        let error: unknown;
+        try {
+            createLayaProvider({ modelDir: '', loadAgent: async () => ({ predict: async () => fixture }) });
+        } catch (e) {
+            error = e;
+        }
+        expect(error).toBeInstanceOf(DecisionConfigError);
+        expect((error as DecisionConfigError).variable).toBe('modelDir');
+    });
+
+    it('a model dir without a tokenizer in either documented location is a DecisionConfigError', async () => {
+        const fileSystem = {
+            exists: (path: string) => !path.endsWith('.json') || path.endsWith('rl_agent_config.json'),
+        } as unknown as FileSystem;
+        let error: unknown;
+        try {
+            createLayaProvider({
+                modelDir: MODEL_DIR,
+                fileSystem,
+                loadAgent: async () => ({ predict: async () => fixture }),
+            });
+        } catch (e) {
+            error = e;
+        }
+        expect(error).toBeInstanceOf(DecisionConfigError);
+        expect((error as Error).message).toContain('tokenizer');
+    });
+
+    it('accepts tokenizer/tokenizer.json when no top-level tokenizer.json exists', async () => {
+        const fileSystem = {
+            exists: (path: string) => !path.endsWith('laya-model/tokenizer.json'),
+        } as unknown as FileSystem;
+        const stub = ownedPredictor();
+        const provider = createLayaProvider({
+            modelDir: MODEL_DIR,
+            fileSystem,
+            loadAgent: async () => await stub.load(),
+        });
+        const answers = await provider.ask({ state: null, questions: QUESTIONS });
+        expect(answers.route?.kind).toBe('choice');
     });
 });

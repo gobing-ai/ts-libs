@@ -12,5 +12,6 @@
             "@gobing-ai/ts-utils": ["../utils/src/index"]
         }
     },
-    "include": ["src/**/*.ts", "tests/**/*.ts"]
+    "include": ["src/**/*.ts", "tests/**/*.ts"],
+    "exclude": ["src/vendor/**"]
 }

@@ -47,6 +47,14 @@ export interface KevServerOptions {
     fileSystem?: FileSystem;
     /** HTTP seam for the readiness probe. Default the global `fetch`. */
     fetch?: typeof fetch;
+    /**
+     * Called once, synchronously, right after the child is spawned and **before** readiness polling
+     * (task 0132 R3), so a consumer with its own process supervisor can record or reap it without
+     * waiting up to `readyTimeoutMs`. Never called for a reused server, for a failed spawn, or for a
+     * spawn that reports no pid; an error thrown here is swallowed, because a consumer bug must not
+     * break startup. `exited` is the child's own promise.
+     */
+    onSpawn?: (child: { pid: number; exited: Promise<number | null> }) => void;
 }
 
 /** Handle to a started (or reused) Kev server. */
@@ -178,6 +186,16 @@ export async function startKevServer(options: KevServerOptions): Promise<KevServ
             });
         } catch (cause) {
             throw new DecisionConnectionError(`kev.serve could not be spawned: ${String(cause)}`, { cause });
+        }
+
+        // R3: hand the pid to a supervisor before readiness, which can take up to `readyTimeoutMs`.
+        // A spawn without a pid has nothing to supervise, and a consumer's throw is its own bug.
+        if (child.pid !== null) {
+            try {
+                options.onSpawn?.({ pid: child.pid, exited: child.exited });
+            } catch {
+                // Swallowed on purpose: supervision is advisory, startup is not.
+            }
         }
 
         // R4: drain immediately — a full 64 KB pipe would stall uvicorn.

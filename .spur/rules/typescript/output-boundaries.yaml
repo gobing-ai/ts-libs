@@ -1,0 +1,46 @@
+# Output boundary rules — project override of the user-layer pack (task 0131).
+#
+# Why this file exists next to `no-raw-output.yaml`: the user layer
+# (`~/.config/spur/rules/typescript/output-boundaries.yaml`) also declares
+# `no-console-output` / `no-raw-stdout-stderr`, and under layered discovery the rule set for a
+# preset is resolved per relative path — the user-layer copy was the one being evaluated, so a
+# project exclusion could not reach it. Declaring the same ids at the same relative path makes the
+# project definition the effective one, which is what lets the vendored laya-ts tree below be
+# excluded. Everything outside the vendor path behaves exactly as before.
+include:
+  - "packages/**/src/**/*.ts"
+  - "scripts/**/*.ts"
+exclude:
+  - "**/node_modules/**"
+  - "**/dist/**"
+  # Vendored laya-ts (task 0131, ADR-044 amendment): upstream logs to the console and reads raw
+  # stdout; the tree stays byte-identical so a refresh stays reviewable. Path-scoped only.
+  - "**/src/vendor/**"
+
+rules:
+  - id: no-console-output
+    description: "Production source should use logger/output helpers instead of direct console output."
+    severity: error
+    evaluator:
+      type: regex
+      config:
+        pattern: "console\\.(log|error|warn|info|debug|dir|time|trace)"
+    exclude:
+      # Carried forward from this repo's `no-raw-output.yaml` (the sanctioned sinks).
+      - "packages/infra/src/logger.ts"
+      - "packages/db/src/migrate.ts"
+      - "scripts/lib/release-commands.ts"
+      - "scripts/builder.ts"
+
+  - id: no-raw-stdout-stderr
+    description: "Use @gobing-ai/ts-utils output helpers instead of process.stdout/stderr.write directly."
+    severity: error
+    evaluator:
+      type: regex
+      config:
+        pattern: "process\\.(stdout|stderr)\\.write"
+    exclude:
+      - "packages/utils/src/output.ts"
+      # Carried forward from the user-layer definition this file overrides: the scripted fake agent
+      # is a fake process whose raw stdout frames are the turn protocol under test (task 1284).
+      - "packages/ai-runner/src/testing/fake-turn-agent.ts"
