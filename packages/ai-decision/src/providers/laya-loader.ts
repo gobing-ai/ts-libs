@@ -3,11 +3,11 @@
  * loaded (lazily, on the first ask) and this module owns *how*: the default loader checks the
  * optional `onnxruntime-node` peer and then imports the vendored laya-ts tree.
  *
- * Both imports use a widened `string` specifier on purpose. A literal specifier would make `tsc`
- * resolve `onnxruntime-node` (an optional peer that is absent in most installs) and the vendored
- * tree (excluded from the package `tsconfig`) at build time. Verified on Bun 1.4.3: the relative
- * `../vendor/laya-ts/index.js` specifier loads the sibling `index.ts` under `bun test` and the
- * emitted `index.js` after build.
+ * `onnxruntime-node` uses a widened `string` specifier, so `tsc` never resolves the optional peer.
+ * The vendored tree is imported through the `#laya-ts` subpath import (package.json `imports`): `tsc`
+ * reads `types/laya-vendor.d.ts`, Bun (tests, and Bun-target bundles) loads the vendored `index.ts`, and
+ * every other runtime or bundler loads the emitted `dist/vendor/laya-ts/index.js`. A static specifier is
+ * what lets a consumer's bundler inline the vendored code.
  */
 
 import { DecisionConfigError } from '../contract/errors';
@@ -63,7 +63,8 @@ export const defaultLayaAgentLoader: LayaAgentLoader = async (modelDir, opts) =>
         );
     }
 
-    const vendorSpec: string = '../vendor/laya-ts/index.js';
-    const vendor = (await import(vendorSpec)) as LayaVendorModule;
+    // A static specifier, so a consumer's bundler inlines the vendored code (a computed relative path is
+    // left unresolved next to the bundle). Vendored laya-ts imports onnxruntime-node by a computed name.
+    const vendor: LayaVendorModule = await import('#laya-ts');
     return await loadVendoredAgent(vendor, modelDir, opts);
 };

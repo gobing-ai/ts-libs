@@ -66,3 +66,21 @@ describe('laya-local agent loader (task 0131 AC2)', () => {
         }
     });
 });
+
+describe('laya-local agent loader under a bundler (downstream single-file bundles)', () => {
+    it('inlines the vendored laya-ts, so a bundled consumer maps load failures to DecisionConfigError', async () => {
+        // A consumer bundle (e.g. `bun build --target=bun`) must carry the vendored code: a computed
+        // import path is left unresolved and fails with a raw module error next to the bundle.
+        const result = await Bun.build({
+            entrypoints: [joinPath(import.meta.dir, '..', '..', 'src', 'providers', 'laya-loader.ts')],
+            target: 'bun',
+        });
+        expect(result.success).toBe(true);
+        const code = await result.outputs[0]?.text();
+        // No vendor import survives (neither the old relative path nor the `#laya-ts` alias)...
+        // (Bun leaves `// src/vendor/laya-ts/...` path comments, so match import call sites only.)
+        expect(code).not.toMatch(/import\(\s*["'](?:#laya-ts|[^"']*vendor\/laya-ts\/index\.js)["']\s*\)/);
+        // ...because the vendored code itself is in the bundle.
+        expect(code).toContain('Incompatible model');
+    });
+});

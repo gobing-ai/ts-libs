@@ -26,7 +26,7 @@ through, `ts-infra` the hosted REST transport, `ts-runtime` env/paths/process ex
 
 | Maker name | Backend | Options (`providerOptions.<name>`) | Env fallback | Needs | Probabilities |
 |------------|---------|-----------------------------------|--------------|-------|---------------|
-| `typesafe` | TypeSafe Jev (hosted), `@typesafe-ai/sdk` 0.7.0 | `Partial<TypesafeProviderOptions>` | `TYPESAFE_API_KEY` | a key | from the API |
+| `typesafe` | TypeSafe Jev (hosted), `@typesafe-ai/sdk` 0.7.0 | `Partial<TypesafeProviderOptions>` | `TYPESAFE_API_KEY` | a key (blank or header-unsafe → local `DecisionConfigError`, nothing sent) | from the API |
 | `kev-local` | TypeSafe wire against a caller-run Kev server (ADR-045/046) | `KevProviderOptions` | `KEV_BASE_URL` | a reachable Kev server | from the server |
 | `llm-agent` | Any installed coding agent / model (ADR-038) | `AgentProviderOptions` | — | an installed agent CLI | k-sample frequencies |
 | `fm-local` | Apple Foundation Models via `fm` (ADR-029/030) | `FmProviderOptions` | — | macOS 27 on Apple silicon, `fm` CLI | k-sample frequencies |
@@ -110,7 +110,7 @@ There is no `model` option (the checkpoint fixes it) and no process bridge.
 | Model directory | Must hold `rl_agent_config.json`, `encoder.onnx`, `head.onnx`, and `tokenizer.json` or `tokenizer/tokenizer.json`. A missing file is a `DecisionConfigError` at resolve, before any ask |
 | Resolution order | `{ agent }`, then `providerOptions['laya-local'].modelDir`, then `LAYA_MODEL_DIR`; none set is a `DecisionConfigError` naming `LAYA_MODEL_DIR` |
 | Loading | Lazy on the first ask, memoised (concurrent first asks share one load), and retried on the next ask after a failure. `device` defaults to `'cpu'`; CUDA is opt-in |
-| Runtime | `onnxruntime-node` is an **optional peer**, imported only when a model directory is loaded. Absent, the first ask rejects with `DecisionConfigError` naming it |
+| Runtime | `onnxruntime-node` is an **optional peer**, imported only when a model directory is loaded. Absent, the first ask rejects with `DecisionConfigError` naming it. A consumer bundle inlines the vendored laya-ts (static `#laya-ts` import) but not this native peer: install it next to the bundle |
 | Disposal | `provider.dispose()` (and `registry.dispose('laya-local')`) drops the agent it loaded — or is still loading — and calls its `dispose()` when it has one; a load that settles after `dispose` is never adopted. An agent you passed in is never disposed |
 | Failure class | Every load failure is a `DecisionConfigError`, which the hub reports as `reason: 'no-backend'`, so a chain advances |
 

@@ -35,6 +35,7 @@
     "files": [
         "dist",
         "src",
+        "types",
         "schemas",
         "examples",
         "README.md"
@@ -70,6 +71,13 @@
     "peerDependenciesMeta": {
         "onnxruntime-node": {
             "optional": true
+        }
+    },
+    "imports": {
+        "#laya-ts": {
+            "types": "./types/laya-vendor.d.ts",
+            "bun": "./src/vendor/laya-ts/index.ts",
+            "default": "./dist/vendor/laya-ts/index.js"
         }
     }
 }
