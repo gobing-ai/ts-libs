@@ -1,12 +1,14 @@
 ---
 name: Gemini Decision 1 and GPT-6 Luna decision backends
-status: built
+status: superseded
 updated_at: 2026-11-17
 adr: ADR-042
 feature: O3
 ---
 
 # Gemini Decision 1 and GPT-6 Luna Decision Backends
+
+> **Superseded (ADR-043, 2026-12-02):** this document describes a retired package. The live surface is [ai-decision-consolidation.md](ai-decision-consolidation.md).
 
 Implemented in feature O3 (tasks 0120–0121). Decision: ADR-042. Packages: `packages/decision-gemini` and `packages/decision-openai`.
 

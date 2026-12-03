@@ -1,4 +1,4 @@
-import type { Json } from '@gobing-ai/ts-ai-runner';
+import type { Json } from './contract/types';
 import { DecisionInputError } from './errors';
 import type { DecisionDefinition, DecisionParam, JevEntry, JevQuestion, ResolvedParams } from './types';
 

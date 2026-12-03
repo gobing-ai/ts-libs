@@ -1,32 +1,31 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { joinPath } from '@gobing-ai/ts-runtime';
 import {
     type Answer,
     type AnswersFor,
     type ChoiceAnswer,
+    createDecisionHub,
     createDecisionMaker,
+    createTypesafeProvider,
+    type DecideOptions,
     DecisionBackendError,
+    DecisionCatalogError,
     DecisionConfigError,
-    type DecisionDriver,
+    DecisionHub,
+    DecisionInputError,
     type DecisionMaker,
+    DecisionMakerRegistry,
+    type DecisionProvider,
+    type DecisionResult,
     type DecisionState,
     DecisionTimeoutError,
     type Json,
     type NoulAnswer,
+    parseDecisionCatalog,
     type Question,
     type ScoreAnswer,
-} from '@gobing-ai/ts-ai-runner';
-import { joinPath } from '@gobing-ai/ts-runtime';
-import {
-    createDecisionHub,
-    type DecideOptions,
-    DecisionCatalogError,
-    DecisionHub,
-    DecisionInputError,
-    DecisionMakerRegistry,
-    type DecisionResult,
-    parseDecisionCatalog,
     UnknownDecisionError,
     UnknownDecisionMakerError,
 } from '../src';
@@ -52,11 +51,11 @@ interface AskRequest {
 }
 
 /**
- * Scripted DecisionDriver: records every ask request so the suite can assert
+ * Scripted DecisionProvider: records every ask request so the suite can assert
  * the exact question map, state and model the hub sent, and answers from a
  * per-test script. Registered into the hub's registry BY NAME.
  */
-class ScriptedDriver implements DecisionDriver {
+class ScriptedDriver implements DecisionProvider {
     readonly name: string;
     readonly requests: AskRequest[] = [];
     respond: (req: AskRequest) => Record<string, Answer> = () => ({});
@@ -683,7 +682,9 @@ describe('DecisionHub.decide fallbacks (AC5/AC6) — never rejects for backend o
         }) as unknown as typeof fetch;
         const registry = new DecisionMakerRegistry({ builtins: false });
         registry.register('typesafe', () =>
-            createDecisionMaker({ backend: 'typesafe', apiKey: 'test-key', fetch: recordingFetch, maxRetries: 0 }),
+            createDecisionMaker({
+                provider: createTypesafeProvider({ apiKey: 'test-key', fetch: recordingFetch, maxRetries: 0 }),
+            }),
         );
         const hub = new DecisionHub({ registry, defaultMaker: 'typesafe', now: () => 0 });
         await loadInline(
@@ -702,12 +703,11 @@ decisions:
         expect(bodies[0]?.state).toBe('');
     });
 
-    test('backend missing: a typesafe maker without a key resolves to no-backend (DecisionConfigError)', async () => {
-        // Real composition path: the registry factory builds a keyless typesafe maker; the
-        // DecisionConfigError surfaces from ask's lazy driver construction and maps to no-backend.
-        const registry = new DecisionMakerRegistry({ builtins: false });
-        registry.register('keyless', () => createDecisionMaker({ backend: 'typesafe', env: {} }));
-        const hub = new DecisionHub({ registry, defaultMaker: 'keyless', now: () => 0 });
+    test('backend missing: the typesafe built-in without a key resolves to no-backend', async () => {
+        // Real composition path: the builtin factory throws a DecisionConfigError while the maker is
+        // resolved (before any ask), which the hub classifies as no-backend.
+        const registry = new DecisionMakerRegistry({ builtins: { env: {} } });
+        const hub = new DecisionHub({ registry, defaultMaker: 'typesafe', now: () => 0 });
         await loadInline(
             hub,
             `version: 1
@@ -726,12 +726,9 @@ decisions:
             confidence: null,
             source: 'default',
             reason: 'no-backend',
-            maker: 'keyless',
+            maker: 'typesafe',
             durationMs: 0,
-            error: {
-                name: 'DecisionConfigError',
-                message: 'Missing TYPESAFE_API_KEY — set it in the environment or pass options.apiKey.',
-            },
+            error: { name: 'DecisionConfigError', message: 'typesafe: missing TYPESAFE_API_KEY' },
         });
     });
 
@@ -740,7 +737,7 @@ decisions:
         let fixed = false;
         registry.register('boom', () => {
             if (!fixed) throw new Error('driver construction failed');
-            return createDecisionMaker({ driver: new ScriptedDriver('boom') });
+            return createDecisionMaker({ provider: new ScriptedDriver('boom') });
         });
         const hub = new DecisionHub({ registry, defaultMaker: 'boom', now: () => 0 });
         await loadInline(
@@ -1696,5 +1693,131 @@ decisions:
         );
         expect(result.shadow).toMatchObject({ maker: 'fm-local', value: 'b' });
         expect(configured.requests).toHaveLength(0);
+    });
+});
+
+describe('built-in providers — local fallbacks (tasks 0123/0125/0126)', () => {
+    test('a [laya-local, llm-agent] chain records no-backend for laya-local and advances', async () => {
+        // The real built-in registry: laya-local has no agent, llm-agent is stubbed at its provider
+        // seam so the chain advances without an installed coding agent.
+        const registry = new DecisionMakerRegistry({
+            builtins: {
+                env: {},
+                providerOptions: {
+                    'llm-agent': {
+                        agent: 'claude',
+                        samples: 1,
+                        runner: {
+                            runPromptCommand: async () => ({
+                                exitCode: 0,
+                                stdout: '{"route":"b"}',
+                                stderr: '',
+                                durationMs: 0,
+                            }),
+                        },
+                        detector: {
+                            detectOne: async (agent: string) => ({
+                                name: agent,
+                                installed: true,
+                                version: '1.0.0',
+                                channels: [],
+                                error: null,
+                            }),
+                        },
+                    },
+                },
+            },
+        });
+        const hub = new DecisionHub({ registry, defaultMaker: 'laya-local', now: () => 0 });
+        await loadInline(
+            hub,
+            `version: 1
+decisions:
+  route:
+    type: choice
+    criteria: { a: First, b: Second }
+    fallback: a
+    maker: [laya-local, llm-agent]
+`,
+        );
+
+        const result = await hub.decide('route', {});
+        expect(result).toMatchObject({ reason: 'accepted', maker: 'llm-agent', value: 'b', source: 'model' });
+        expect(result.attempts?.[0]).toMatchObject({ maker: 'laya-local', reason: 'no-backend' });
+    });
+});
+
+describe('kev-local fallback chain (task 0126 R6)', () => {
+    /** A registry whose kev-local cannot connect and whose llm-agent is stubbed at its seam. */
+    function kevChainRegistry(llmAgent: { stdout?: string; fail?: boolean }): DecisionMakerRegistry {
+        const refused = (() => Promise.reject(new TypeError('fetch failed'))) as unknown as typeof fetch;
+        return new DecisionMakerRegistry({
+            builtins: {
+                env: {},
+                providerOptions: {
+                    'kev-local': { fetch: refused },
+                    'llm-agent': {
+                        agent: 'claude',
+                        samples: 1,
+                        runner: {
+                            runPromptCommand: async () => {
+                                if (llmAgent.fail) throw new Error('agent not installed');
+                                return {
+                                    exitCode: 0,
+                                    stdout: llmAgent.stdout ?? '{"route":"b"}',
+                                    stderr: '',
+                                    durationMs: 0,
+                                };
+                            },
+                        },
+                        detector: {
+                            detectOne: async (agent: string) => ({
+                                name: agent,
+                                installed: !llmAgent.fail,
+                                version: llmAgent.fail ? null : '1.0.0',
+                                channels: [],
+                                error: llmAgent.fail ? 'not installed' : null,
+                            }),
+                        },
+                    },
+                },
+            },
+        });
+    }
+
+    const CHAIN = `version: 1
+decisions:
+  route:
+    type: choice
+    criteria: { a: First, b: Second }
+    fallback: a
+    maker: [kev-local, llm-agent]
+`;
+
+    test('kev refused + llm-agent unavailable records both attempts and returns the fallback', async () => {
+        const hub = new DecisionHub({
+            registry: kevChainRegistry({ fail: true }),
+            defaultMaker: 'kev-local',
+            now: () => 0,
+        });
+        await loadInline(hub, CHAIN);
+
+        const result = await hub.decide('route', {});
+        expect(result).toMatchObject({ source: 'default', value: 'a' });
+        // The result carries the last attempt's reason; the refused kev attempt is recorded below.
+        expect(result.reason).toBe('error');
+        expect(result.attempts?.map((attempt) => attempt.maker)).toEqual(['kev-local', 'llm-agent']);
+        // A refused connection is classified as no-backend, not as a failed request.
+        expect(result.attempts?.[0]?.reason).toBe('no-backend');
+        // llm-agent fails inside ask (no installed agent), which is a request failure, not a missing backend.
+        expect(result.attempts?.[1]?.reason).toBe('error');
+    });
+
+    test('kev refused + llm-agent answering returns the llm-agent answer', async () => {
+        const hub = new DecisionHub({ registry: kevChainRegistry({}), defaultMaker: 'kev-local', now: () => 0 });
+        await loadInline(hub, CHAIN);
+
+        const result = await hub.decide('route', {});
+        expect(result).toMatchObject({ reason: 'accepted', maker: 'llm-agent', value: 'b', source: 'model' });
     });
 });

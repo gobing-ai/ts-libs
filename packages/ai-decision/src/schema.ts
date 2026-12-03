@@ -1,5 +1,5 @@
-import type { Desc, Json } from '@gobing-ai/ts-ai-runner';
 import { z } from 'zod';
+import type { Desc, Json } from './contract/types';
 
 /**
  * Zod schema for the decision catalog — the runtime source of truth (task 0089 R4).

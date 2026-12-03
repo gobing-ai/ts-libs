@@ -1,0 +1,26 @@
+{
+    "model": "laya-ts-0.5.12-system-one",
+    "answers": {
+        "route": {
+            "type": "choice",
+            "choice": "b",
+            "probabilities": { "a": 0.12, "b": 0.88 },
+            "confidence": 0.88,
+            "action": { "act_probability": 0.93 }
+        },
+        "severity": {
+            "type": "score",
+            "score": 1.8451,
+            "legend": { "0": "low", "1": "medium", "2": "high" },
+            "probabilities": { "0": 0.05, "1": 0.15, "2": 0.8 },
+            "confidence": 0.8,
+            "action": { "act_probability": 0.71 }
+        },
+        "ship": {
+            "type": "noul",
+            "noul": 0.76,
+            "confidence": 0.76,
+            "action": { "act_probability": 0.9 }
+        }
+    }
+}

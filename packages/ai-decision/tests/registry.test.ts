@@ -1,12 +1,17 @@
 import { describe, expect, test } from 'bun:test';
-import { createDecisionMaker, type DecisionDriver, type DecisionMaker } from '@gobing-ai/ts-ai-runner';
-import type { LayaWorkerClient } from '@gobing-ai/ts-laya-mlx';
 import type { ProcessExecutor } from '@gobing-ai/ts-runtime';
 import {
+    BUILTIN_MAKER_NAMES,
     type BuiltinMakerOptions,
+    createDecisionMaker,
+    DecisionConfigError,
+    DecisionHub,
+    type DecisionMaker,
     DecisionMakerRegistry,
+    type DecisionProvider,
     DecisionRegistryError,
     type MakerSource,
+    parseDecisionCatalog,
     UnknownDecisionMakerError,
 } from '../src';
 
@@ -22,7 +27,7 @@ class UnusedExecutor implements ProcessExecutor {
 }
 
 /** Minimal driver for the documented consumer pattern: `() => createDecisionMaker({ driver })`. */
-function stubDriver(name: string): DecisionDriver {
+function stubDriver(name: string): DecisionProvider {
     return {
         name,
         ask: () => Promise.reject(new Error(`${name} stub must not be asked`)),
@@ -40,29 +45,91 @@ async function resolveFailure(promise: Promise<DecisionMaker>): Promise<unknown>
 }
 
 describe('DecisionMakerRegistry (AC1: makers registered by name)', () => {
-    test('pre-registers the four built-in names', () => {
+    test('pre-registers the eight built-in names in BUILTIN_MAKER_NAMES order', () => {
         const registry = new DecisionMakerRegistry();
-        expect(registry.names()).toEqual(['typesafe', 'fm-local', 'laya-local', 'llm-agent']);
-        expect(registry.has('typesafe')).toBe(true);
-        expect(registry.has('fm-local')).toBe(true);
-        expect(registry.has('laya-local')).toBe(true);
+        expect(registry.names()).toEqual([...BUILTIN_MAKER_NAMES]);
+        expect(registry.names()).toEqual([
+            'typesafe',
+            'kev-local',
+            'llm-agent',
+            'fm-local',
+            'laya-local',
+            'clef',
+            'gemini',
+            'openai',
+        ]);
         expect(registry.has('scripted')).toBe(false);
     });
 
+    test('R3 — no factory runs before the first resolve', async () => {
+        let credentialed = 0;
+        const registry = new DecisionMakerRegistry({
+            builtins: {
+                env: {},
+                providerOptions: {
+                    typesafe: {
+                        apiKey: 'x',
+                        fetch: (() => {
+                            credentialed += 1;
+                            throw new Error('no request may be made');
+                        }) as unknown as typeof fetch,
+                    },
+                },
+            },
+        });
+        expect(registry.names()).toHaveLength(8);
+        expect(registry.has('kev-local')).toBe(true);
+        expect(credentialed).toBe(0);
+        await registry.resolve('typesafe');
+        expect(credentialed).toBe(0); // construction still makes no request
+    });
+
+    test('R4 — env supplies credentials and explicit providerOptions win over it', async () => {
+        const env = {
+            TYPESAFE_API_KEY: 'env-typesafe',
+            CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32),
+            CLOUDFLARE_API_TOKEN: 'env-clef',
+            GEMINI_API_KEY: 'env-gemini',
+            OPENAI_API_KEY: 'env-openai',
+            KEV_BASE_URL: 'http://127.0.0.1:9999',
+        };
+        const fromEnv = new DecisionMakerRegistry({ builtins: { env } });
+        for (const name of ['typesafe', 'kev-local', 'clef', 'gemini', 'openai'] as const) {
+            const maker = await fromEnv.resolve(name);
+            expect(maker.driver).toBe(name);
+        }
+
+        const explicit = new DecisionMakerRegistry({
+            builtins: { env, providerOptions: { openai: { apiKey: 'explicit-openai' } } },
+        });
+        expect((await explicit.resolve('openai')).driver).toBe('openai');
+    });
+
+    test('R5 — a missing credential throws DecisionConfigError from the factory', async () => {
+        const registry = new DecisionMakerRegistry({ builtins: { env: {} } });
+        for (const name of ['typesafe', 'clef', 'gemini', 'openai'] as const) {
+            const error = await registry.resolve(name).then(
+                () => undefined,
+                (e: unknown) => e,
+            );
+            expect(error).toBeInstanceOf(DecisionConfigError);
+        }
+    });
+
     test('registering never constructs a maker or driver', () => {
-        // createFmDriver rejects off darwin/arm64 at construction: eager built-ins would make
+        // createFmProvider rejects off darwin/arm64 at construction: eager built-ins would make
         // this constructor throw before any resolve. names()/has() must stay side-effect free.
         const builtins: BuiltinMakerOptions = {
-            driverOptions: { 'fm-local': { platform: 'win32', arch: 'x64', executor: new UnusedExecutor() } },
+            providerOptions: { 'fm-local': { platform: 'win32', arch: 'x64', executor: new UnusedExecutor() } },
         };
         const registry = new DecisionMakerRegistry({ builtins });
-        expect(registry.names()).toEqual(['typesafe', 'fm-local', 'laya-local', 'llm-agent']);
+        expect(registry.names()).toEqual([...BUILTIN_MAKER_NAMES]);
     });
 
     test('built-in factory errors propagate unchanged, not as registry errors', async () => {
         const registry = new DecisionMakerRegistry({
             builtins: {
-                driverOptions: { 'fm-local': { platform: 'win32', arch: 'x64', executor: new UnusedExecutor() } },
+                providerOptions: { 'fm-local': { platform: 'win32', arch: 'x64', executor: new UnusedExecutor() } },
             },
         });
         const error = await resolveFailure(registry.resolve('fm-local'));
@@ -194,7 +261,7 @@ describe('DecisionMakerRegistry (AC1: makers registered by name)', () => {
     test('fm-local resolves on the injected driver options and keeps its driver identity', async () => {
         const registry = new DecisionMakerRegistry({
             builtins: {
-                driverOptions: { 'fm-local': { platform: 'darwin', arch: 'arm64', executor: new UnusedExecutor() } },
+                providerOptions: { 'fm-local': { platform: 'darwin', arch: 'arm64', executor: new UnusedExecutor() } },
             },
         });
         const maker = await registry.resolve('fm-local');
@@ -202,22 +269,37 @@ describe('DecisionMakerRegistry (AC1: makers registered by name)', () => {
         expect(await registry.resolve('fm-local')).toBe(maker); // memoised built-in
     });
 
-    test('laya-local resolves on the injected driver options and keeps its driver identity', async () => {
-        const client = {
-            ask: () => Promise.reject(new Error('laya stub must not be asked')),
-        } as unknown as LayaWorkerClient; // never asked; only construction identity is asserted
+    test('laya-local resolves over the injected caller-loaded agent', async () => {
         const registry = new DecisionMakerRegistry({
-            builtins: { driverOptions: { 'laya-local': { client } } },
+            builtins: {
+                providerOptions: {
+                    'laya-local': {
+                        agent: { predict: async () => ({ answers: {} }) },
+                    },
+                },
+            },
         });
         const maker = await registry.resolve('laya-local');
         expect(maker.driver).toBe('laya-local');
-        expect(await registry.resolve('laya-local')).toBe(maker);
+        expect(await registry.resolve('laya-local')).toBe(maker); // memoised built-in
+    });
+
+    test('laya-local without an agent fails with the provider agent error', async () => {
+        const registry = new DecisionMakerRegistry();
+        const error = await registry.resolve('laya-local').then(
+            () => undefined,
+            (e: unknown) => e,
+        );
+        expect(error).toBeInstanceOf(DecisionConfigError);
+        expect((error as DecisionConfigError).variable).toBe('agent');
+        // A failed factory is not memoised, so a later resolve retries and fails the same way.
+        await expect(registry.resolve('laya-local')).rejects.toBeInstanceOf(DecisionConfigError);
     });
 
     test('llm-agent resolves lazily on injected driver options and keeps its driver identity', async () => {
         const registry = new DecisionMakerRegistry({
             builtins: {
-                driverOptions: {
+                providerOptions: {
                     'llm-agent': {
                         agent: 'claude',
                         runner: { runPromptCommand: () => Promise.reject(new Error('registry tests must not sample')) },
@@ -233,7 +315,7 @@ describe('DecisionMakerRegistry (AC1: makers registered by name)', () => {
 
     test('typesafe resolves through createDecisionMaker and is memoised', async () => {
         const registry = new DecisionMakerRegistry({
-            builtins: { makerOptions: { env: { TYPESAFE_API_KEY: 'test-key' } } },
+            builtins: { env: { TYPESAFE_API_KEY: 'test-key' } },
         });
         const maker = await registry.resolve('typesafe');
         expect(maker.driver).toBe('typesafe');
@@ -279,4 +361,122 @@ describe('DecisionMakerRegistry (AC1: makers registered by name)', () => {
         expect(runs).toBe(2);
         await registry.dispose('unknown'); // unknown names are ignored, never thrown
     });
+});
+
+describe('kev-local autoStart (task 0129, ADR-046)', () => {
+    /** One `runStreaming` child: no output, a deferred exit, recorded kills. */
+    function fakeChild(kills: string[]) {
+        let resolveExit!: (code: number | null) => void;
+        const exited = new Promise<number | null>((resolve) => {
+            resolveExit = resolve;
+        });
+        return {
+            pid: 5555,
+            stdout: null,
+            stderr: null,
+            exited,
+            writeStdin: () => undefined,
+            endStdin: () => undefined,
+            kill: (signal: unknown) => {
+                kills.push(String(signal));
+                resolveExit(0);
+            },
+        };
+    }
+
+    /** Records spawns; `fetch` fails the readiness probe so startKevServer polls, then we dispose. */
+    function harness() {
+        const calls: Array<Record<string, unknown>> = [];
+        const kills: string[] = [];
+        const executor = {
+            run: async () => ({ exitCode: 0, stdout: '', stderr: '', durationMs: 0 }),
+            runStreaming: (options: Record<string, unknown>) => {
+                calls.push(options);
+                return fakeChild(kills);
+            },
+        };
+        /** Probe 1 (the reuse check) fails, the first readiness poll answers 200. */
+        let probes = 0;
+        const readyOnFirstPoll = (async () => {
+            probes += 1;
+            return new Response('{}', { status: probes === 1 ? 503 : 200 });
+        }) as unknown as typeof fetch;
+        /** A probe that always fails: readiness is never reached, so the deadline path runs. */
+        const neverReady = (async () => new Response('{}', { status: 503 })) as unknown as typeof fetch;
+        const validDir = { exists: () => true } as never;
+        const autoStart = (extra: Record<string, unknown> = {}) => ({
+            kevDir: '/tmp/kev',
+            fetch: readyOnFirstPoll,
+            fileSystem: validDir,
+            executor: executor as never,
+            pollIntervalMs: 1,
+            readyTimeoutMs: 60_000,
+            ...extra,
+        });
+        const registryFor = (kev: Record<string, unknown>) =>
+            new DecisionMakerRegistry({ builtins: { env: {}, providerOptions: { 'kev-local': kev } } });
+        return { calls, kills, autoStart, registryFor, neverReady };
+    }
+
+    test('R2 — autoStart starts one server on first resolve and dispose stops it', async () => {
+        const { calls, kills, autoStart, registryFor } = harness();
+        const registry = registryFor({ autoStart: autoStart() });
+
+        expect(calls).toHaveLength(0); // construction spawns nothing
+        const maker = await registry.resolve('kev-local');
+        expect(calls).toHaveLength(1);
+        expect(maker.driver).toBe('kev-local');
+
+        await maker.dispose?.();
+        expect(kills).toEqual(['SIGTERM']);
+    }, 30_000);
+
+    test('R3 — without autoStart, resolving kev-local never spawns', async () => {
+        const { calls, registryFor } = harness();
+        const maker = await registryFor({ baseURL: 'http://127.0.0.1:9123' }).resolve('kev-local');
+        expect(maker.driver).toBe('kev-local');
+        expect(calls).toHaveLength(0);
+    }, 30_000);
+
+    test('R4 — concurrent resolves start exactly one server and share the maker', async () => {
+        const { calls, autoStart, registryFor } = harness();
+        const registry = registryFor({ autoStart: autoStart() });
+        const [a, b] = await Promise.all([registry.resolve('kev-local'), registry.resolve('kev-local')]);
+        expect(a).toBe(b);
+        expect(calls).toHaveLength(1);
+    }, 30_000);
+
+    test('R4 — a failing start surfaces as no-backend and the next resolve retries', async () => {
+        // Deterministic failure (no timers, no clock): the checkout is missing, so startKevServer
+        // rejects with DecisionConfigError before spawning.
+        let checkoutExists = false;
+        const { calls, autoStart, registryFor } = harness();
+        const registry = registryFor({
+            autoStart: autoStart({ fileSystem: { exists: () => checkoutExists } as never }),
+        });
+        const hub = new DecisionHub({ registry, defaultMaker: 'kev-local', now: () => 0 });
+        hub.load(
+            await parseDecisionCatalog(
+                'version: 1\ndecisions:\n  route:\n    type: choice\n    criteria: { a: First, b: Second }\n    fallback: a\n',
+                'inline.yaml',
+            ),
+        );
+
+        const result = await hub.decide('route', {});
+        expect(result).toMatchObject({ reason: 'no-backend', source: 'default', value: 'a' });
+        expect(calls).toHaveLength(0); // rejected before any spawn
+
+        // A failed factory is not memoised: once the checkout exists, the next resolve starts afresh.
+        checkoutExists = true;
+        expect(await registry.resolve('kev-local')).toBeDefined();
+        expect(calls).toHaveLength(1);
+    }, 30_000);
+
+    test('R5 — a real apiKey reaches the child as KEV_API_KEY', async () => {
+        const { calls, autoStart, registryFor } = harness();
+        const registry = registryFor({ apiKey: 'k3y', autoStart: autoStart() });
+        await registry.resolve('kev-local');
+        const env = calls[0]?.env as Record<string, string>;
+        expect(env.KEV_API_KEY).toBe('k3y');
+    }, 30_000);
 });

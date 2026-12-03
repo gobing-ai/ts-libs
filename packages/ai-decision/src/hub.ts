@@ -1,14 +1,8 @@
-import {
-    type Answer,
-    DecisionConfigError,
-    type DecisionState,
-    DecisionTimeoutError,
-    type Json,
-    type Question,
-    q,
-    validateAnswers,
-} from '@gobing-ai/ts-ai-runner';
 import { type CatalogLoadOptions, loadDecisionCatalog } from './catalog';
+import { DecisionConfigError, DecisionConnectionError, DecisionTimeoutError } from './contract/errors';
+import type { Answer, DecisionState, Json, Question } from './contract/types';
+import { q } from './contract/types';
+import { validateAnswers } from './contract/validation';
 import { DecisionCatalogError, UnknownDecisionError, UnknownDecisionMakerError } from './errors';
 import { buildState, renderQuestion, resolveDecisionInput } from './params';
 import { type BuiltinMakerOptions, DecisionMakerRegistry, type MakerSource } from './registry';
@@ -589,8 +583,10 @@ export class DecisionHub {
                     );
             }
         } catch (error) {
+            // An unreachable backend IS "no backend": a refused connection is a classification, not a
+            // failed request (task 0126 R2, ADR-045).
             const reason =
-                !inAsk || error instanceof DecisionConfigError
+                !inAsk || error instanceof DecisionConfigError || error instanceof DecisionConnectionError
                     ? 'no-backend'
                     : error instanceof DecisionTimeoutError
                       ? 'timeout'

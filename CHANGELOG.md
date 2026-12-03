@@ -8,6 +8,76 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
+### BREAKING CHANGE
+
+The decision plane consolidated into `@gobing-ai/ts-ai-decision` (ADR-043/ADR-044/ADR-045, feature O4).
+`@gobing-ai/ts-decision-fm`, `@gobing-ai/ts-laya-mlx`, `@gobing-ai/ts-decision-clef`,
+`@gobing-ai/ts-decision-gemini` and `@gobing-ai/ts-decision-openai` are retired from the workspace
+(their `0.8.9` releases stay on npm until the O6 deprecation). The workspace goes from 15 to 10 packages.
+
+| Old import / call | New import / call |
+|---|---|
+| `DecisionMaker`, `createDecisionMaker`, `q`, types, errors, validators, `createSampledDriver` from `@gobing-ai/ts-ai-runner` | same names from `@gobing-ai/ts-ai-decision` |
+| `DecisionDriver` | `DecisionProvider` (`DecisionDriver` stays as a deprecated type alias) |
+| `createDecisionMaker({ backend: 'typesafe', apiKey })` / `createDecisionMaker()` | `createDecisionMaker({ provider: createTypesafeProvider({ apiKey }) })` — no selector and no implicit default; neither `provider` nor the deprecated `driver` throws `DecisionConfigError` naming `provider` |
+| `createTypesafeDriver` / `TypesafeDriverConfig` | `createTypesafeProvider` / `TypesafeProviderOptions` (`createTypesafeDriver` and `TypesafeDriverOptions` stay as deprecated aliases) |
+| `createAgentDriver` from `@gobing-ai/ts-ai-decision` | `createAgentProvider` (deprecated alias kept) |
+| `createFmDriver`, `FmDecisionDriver`, `FmDriverOptions` from `@gobing-ai/ts-decision-fm` | `createFmProvider`, `FmDecisionProvider`, `FmProviderOptions` from `@gobing-ai/ts-ai-decision` (old names stay as deprecated aliases) |
+| `buildFmSchema` / `FM_INSTRUCTIONS` / `FmSchema` | `buildEnumSchema` / `DECISION_INSTRUCTIONS` / `EnumSchema` (aliases dropped) |
+| `createLayaDriver` from `@gobing-ai/ts-laya-mlx` | `createLayaProvider({ agent })` — a caller-loaded laya-ts agent; no `model` option (the checkpoint fixes it), no MLX bridge |
+| `createClefDriver` from `@gobing-ai/ts-decision-clef` | `createClefProvider` from `@gobing-ai/ts-ai-decision`; `ClefModel` now includes `clef-omni` (`@cf/cloudflare/clef-omni`) |
+| `createGeminiDecisionDriver` from `@gobing-ai/ts-decision-gemini` | `createGeminiProvider`; provider name `gemini-decision` → `gemini` |
+| `createOpenAIDecisionDriver` from `@gobing-ai/ts-decision-openai` | `createOpenAIProvider`; provider name `openai-luna` → `openai` |
+| `new DecisionMakerRegistry({ builtins: { makerOptions, driverOptions } })` | `new DecisionMakerRegistry({ builtins: { providerOptions, env } })` — one typed options bag per built-in plus an injectable env |
+| a missing credential reports `DecisionAuthError` | `DecisionConfigError` with the missing env variable, still `reason: 'no-backend'` |
+| a refused connection reports `reason: 'error'` | `DecisionConnectionError` → `reason: 'no-backend'` |
+| `resolveApiKey`, `resolveTypesafeDriver`, `resolveLayaDriver`, `resolveFmDriver`, `resolveBundledLayaDriver`, `DecisionBackend` | removed |
+
+### Added
+
+- feat(ai-decision): the whole decision plane in one package — `src/contract/` (`DecisionProvider`,
+  `DecisionMaker`, errors, validators, sampler core) and `src/providers/` (typesafe, kev-local,
+  llm-agent, fm-local, laya-local, clef, gemini, openai), exported from the main barrel.
+- feat(ai-decision): `kev-local` — the TypeSafe wire against a caller-run Kev server
+  (`http://127.0.0.1:8008`, model `kev-latest`); `createKevProvider`, `KevProviderOptions`.
+  <!-- src: packages/ai-decision/src/providers/kev.ts:31 (createKevProvider defaults), :43 (name override); packages/ai-decision/tests/providers/kev.test.ts:40 (request shape) · confidence: HIGH -->
+- feat(ai-decision): `BUILTIN_MAKER_NAMES` (eight lazy built-ins in registration order),
+  `BuiltinProviderOptions`, `BuiltinMakerOptions`.
+- feat(ai-decision): `clef-omni` on the Clef provider.
+- feat(ai-decision): `DecisionHub` classifies `DecisionConnectionError` as `no-backend`.
+
+### Changed
+
+- `packages/ai-decision` now depends on `@gobing-ai/ts-infra` for the hosted providers, and on
+  `@gobing-ai/ts-ai-runner` only for the coding-agent seam.
+  <!-- src: packages/ai-decision/package.json:69 (dependencies), packages/ai-decision/src/providers/llm-agent.ts:27 (the one runner import) · confidence: HIGH -->
+- `laya-ts` v0.5.12 field names (`SystemOneResult { model, answers }`, `SystemAnswer` discriminated on
+  `type`) are the port target; a recorded fixture pins the mapping.
+  <!-- src: packages/ai-decision/src/providers/laya.ts:17-46 (structural shapes), packages/ai-decision/tests/fixtures/laya-ts-v0.5.12-system-one.json (recorded result), tests/providers/laya.test.ts:74 (mapping case) · confidence: HIGH -->
+- Upstream versions checked 2026-12-02: `@typesafe-ai/sdk` 0.7.0, `clef`/`clef-flash`/`clef-omni` on
+  Workers AI, `gemini-decision-1`, `gpt-6-luna`, Kev 1.0 (`jaredpalmer/kev-0.8b`), laya-ts v0.5.12.
+  `@johnhenry/laya`, `onnxruntime` and `@google/genai`/`openai` are **not** dependencies.
+  <!-- src: packages/ai-decision/package.json:66-74 (declared dependencies), packages/ai-decision/src/providers/clef.ts:14-20 (clef-omni citation) · confidence: HIGH -->
+
+### Deprecated (operator-run, after 0.9.0 publishes)
+
+- The five retired packages stay installable for pinned consumers until the operator deprecates them on
+  npm with a pointer to `@gobing-ai/ts-ai-decision`; the procedure and its preconditions are in
+  `docs/PACKAGE_RELEASE.md` § Retiring a package.
+  <!-- src: docs/PACKAGE_RELEASE.md:191 (Retiring a package), docs/PACKAGE_RELEASE.md:198 (preconditions) · confidence: HIGH -->
+
+### Removed
+
+- rem(ai-runner): every decision export (`src/decision/` is gone); `ts-ai-runner` keeps the
+  coding-agent seam the `llm-agent` provider samples through.
+- rem: `packages/decision-fm`, `packages/laya-mlx`, `packages/decision-clef`,
+  `packages/decision-gemini`, `packages/decision-openai`.
+- rem(rules): the nine decision-boundaries rules whose subjects were retired; the remaining four are
+  re-scoped to the new provider paths.
+
+
 ## [0.8.9] - 2026-11-28
 
 ### Added

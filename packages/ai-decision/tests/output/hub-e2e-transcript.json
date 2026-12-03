@@ -177,11 +177,11 @@
       "confidence": null,
       "source": "default",
       "reason": "no-backend",
-      "maker": "keyless",
+      "maker": "typesafe",
       "durationMs": 0,
       "error": {
         "name": "DecisionConfigError",
-        "message": "Missing TYPESAFE_API_KEY — set it in the environment or pass options.apiKey."
+        "message": "typesafe: missing TYPESAFE_API_KEY"
       },
       "type": "choice",
       "value": "a"

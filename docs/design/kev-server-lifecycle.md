@@ -1,6 +1,6 @@
 ---
 name: Opt-in managed local Kev server for kev-local
-status: planned
+status: built
 updated_at: 2026-12-02
 adr: ADR-046
 feature: O5
@@ -8,8 +8,7 @@ feature: O5
 
 # Opt-In Managed Local Kev Server for `kev-local`
 
-(accepted design — ADR-046; not yet built.) Feature O5. Depends on O4 task 0126 (`createKevProvider`,
-eight lazy built-ins).
+(built 2026-12-02 — ADR-046; tasks 0126/0128/0129.) Feature O5.
 
 ## Surface
 

@@ -494,6 +494,8 @@ alone do not establish decision quality, and the host owns uncertainty/unavailab
 
 ## ADR-027: Local Laya Decision Backend Ships as `ts-laya-mlx` and Executes the Vendored MLX Runtime over a Process Bridge
 
+**Superseded in part by ADR-043 (2026-12-02):** `ts-laya-mlx` is retired; `laya-local` lives in `ts-ai-decision`. ADR-044 also removes the MLX runtime choice.
+
 **Status:** Accepted · Built: 2026-09-21 (feature J) · **Date:** 2026-09-20 · **Targets:** `ts-laya-mlx` (new), `ts-ai-runner`
 
 **Decision.** A second `DecisionDriver` for the neutral decision surface ships as its own
@@ -524,6 +526,8 @@ binary carries a macOS 26 deployment floor.
 
 ## ADR-028: Backend Selection Is One-Way — `ts-ai-runner` Never Depends on a Driver Package
 
+**Superseded in part by ADR-043 (2026-12-02):** the contract moved to `ts-ai-decision`, so the one-way rule now reads ai-runner ↔ ai-decision, and the retired driver packages no longer exist.
+
 **Status:** Accepted · Built: 2026-09-21 (feature J) · **Date:** 2026-09-20 · **Targets:** `ts-ai-runner`, `ts-laya-mlx`
 
 **Decision.** `ts-ai-runner` may name a backend (`"typesafe"` | `"laya-local"`) and resolve it when a
@@ -544,6 +548,8 @@ package carries no vendor SDK. Detail: ADR-039.
 ---
 
 ## ADR-029: Apple `fm` Decision Backend Ships as `ts-decision-fm` over a One-Shot Process Bridge
+
+**Superseded in part by ADR-043 (2026-12-02):** `ts-decision-fm` is retired; the fm provider lives at `ts-ai-decision/src/providers/fm`, still over the one-shot process bridge.
 
 **Status:** Accepted · **Date:** 2026-09-23 · **Built:** 2026-09-23 · **Targets:** `ts-decision-fm` (new), `ts-ai-runner`
 
@@ -759,6 +765,8 @@ JSON schema's pre-existing drift on `resumeRerun` / `startable` remains recorded
 
 ## ADR-037: Hosted Clef Decision Backend Ships as ts-decision-clef through APIClient
 
+**Superseded in part by ADR-043 (2026-12-02):** `ts-decision-clef` is retired; the Clef provider lives in `ts-ai-decision/src/providers/clef.ts`, still through `APIClient`.
+
 **Status:** Accepted · built 2026-10-09 (feature A3) · **Date:** 2026-10-09 · **Targets:** `ts-decision-clef` (new), `ts-ai-runner`
 
 **Decision.** Publish `@gobing-ai/ts-decision-clef` from `packages/decision-clef` as an
@@ -808,6 +816,8 @@ both, beside the validators ADR-037 already exports to external drivers.
 ---
 
 ## ADR-039: `ts-ai-runner` Owns Only the Neutral Decision Contract; the TypeSafe Driver Moves to `ts-ai-decision`
+
+**Superseded in part by ADR-043 (2026-12-02):** `ts-ai-runner` no longer owns the contract either; `ts-ai-decision` owns the contract and every provider.
 
 **Status:** Accepted · **Date:** 2026-10-18 · **Built:** 2026-10-19 (task 0116) · **Targets:** `ts-ai-runner`, `ts-ai-decision` (feature O1)
 
@@ -870,6 +880,8 @@ shadow callbacks or background work that would outlive `decide`.
 
 ## ADR-041: `ts-laya-mlx` Is a macOS-Only Optional Dependency of `ts-ai-decision`
 
+**Superseded in part by ADR-044 (2026-12-02):** the optional dependency and the bundled bridge are gone; `laya-local` takes a caller-loaded laya-ts agent.
+
 **Status:** Accepted · **Date:** 2026-10-21 · **Amends:** ADR-033
 
 **Decision.** `@gobing-ai/ts-laya-mlx` declares `"os": ["darwin"]`. `@gobing-ai/ts-ai-decision` lists it
@@ -889,6 +901,8 @@ would not install on macOS either.
 
 ## ADR-042: Hosted Gemini Decision 1 and GPT-6 Luna Decision Backends Ship as `ts-decision-gemini` and `ts-decision-openai` through `APIClient`
 
+**Superseded in part by ADR-043 (2026-12-02):** both packages are retired; the providers live in `ts-ai-decision/src/providers/{gemini,openai}.ts`, still through `APIClient`.
+
 **Status:** Accepted · **Date:** 2026-11-17 · **Built:** 2026-11-17 (feature O3, tasks 0120-0121) · **Targets:** `ts-decision-gemini` (new), `ts-decision-openai` (new) (feature O3)
 
 **Decision.** Publish `@gobing-ai/ts-decision-gemini` (`packages/decision-gemini`) and `@gobing-ai/ts-decision-openai` (`packages/decision-openai`) as additive `DecisionDriver` packages implementing Google's Gemini Decisions API (`gemini-decision-1` via `POST /v1beta/decisions`) and OpenAI's Decisions API (`gpt-6-luna` via `POST /v1/decisions`). Both adapters use `@gobing-ai/ts-infra` `APIClient` with explicit caller credentials (`apiKey`, optional `baseURL`, `model`, `timeoutMs`, `fetch`) and `@gobing-ai/ts-ai-runner` validators and `DecisionError` taxonomy. No external vendor SDK (`@google/genai` or `openai`) is introduced.
@@ -903,7 +917,7 @@ would not install on macOS either.
 
 ## ADR-043: `ts-ai-decision` Owns the Decision Contract and Every Embedded `DecisionProvider`
 
-**Status:** Accepted (design) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision`, `ts-ai-runner`, retired `ts-decision-fm`, `ts-laya-mlx`, `ts-decision-clef`, `ts-decision-gemini`, `ts-decision-openai` (feature O4) · **Supersedes (on build):** the package-placement parts of ADR-027, ADR-029, ADR-037, ADR-041, ADR-042; the contract-ownership parts of ADR-028, ADR-038, ADR-039
+**Status:** Accepted (built) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision`, `ts-ai-runner`, retired `ts-decision-fm`, `ts-laya-mlx`, `ts-decision-clef`, `ts-decision-gemini`, `ts-decision-openai` (feature O4) · **Supersedes (on build):** the package-placement parts of ADR-027, ADR-029, ADR-037, ADR-041, ADR-042; the contract-ownership parts of ADR-028, ADR-038, ADR-039
 
 **Decision.** Move the neutral decision contract (`DecisionMaker`, `createDecisionMaker`, types, errors,
 validators, sampled-driver core) from `ts-ai-runner` into `ts-ai-decision`, and rename the backend seam
@@ -922,7 +936,7 @@ isolate vendor SDKs, but the hosted providers use `APIClient` and carry none.
 
 ## ADR-044: `laya-local` Adapts a Caller-Loaded laya-ts Predictor; the MLX Process Bridge Is Removed
 
-**Status:** Accepted (design) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O4) · **Supersedes (on build):** ADR-027 runtime choice, ADR-041
+**Status:** Accepted (built) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O4) · **Supersedes (on build):** ADR-027 runtime choice, ADR-041
 
 **Decision.** `laya-local` maps answers from a caller-supplied object exposing laya-ts's
 `predict(state, questions)` (a structural port), with no dependency on `laya-ts`, `@johnhenry/laya` or
@@ -938,11 +952,13 @@ integration.
 
 ## ADR-045: `kev-local` Is the TypeSafe Provider Against a Caller-Run Kev Server
 
-**Status:** Accepted (design) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O4)
+**Status:** Accepted (built) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O4)
 
 **Decision.** The Kev local fallback provider reuses the TypeSafe provider with
 `baseURL = http://127.0.0.1:8008`, `model = kev-latest` and a placeholder key. The library connects to a
-Kev server but does not spawn or manage it. An unreachable server is a backend error that the hub chains past.
+Kev server but does not spawn or manage it. An unreachable server surfaces as `DecisionConnectionError`,
+which `DecisionHub` classifies as `no-backend` (task 0126 R2) — "unreachable" is "no backend", and the
+chain still advances past it.
 
 **Why.** Kev 1.0 implements TypeSafe's System One API unchanged, so a separate wire client would duplicate the existing provider.
 
@@ -952,7 +968,7 @@ Kev server but does not spawn or manage it. An unreachable server is a backend e
 
 ## ADR-046: Opt-In Library-Owned Kev Server Lifecycle for `kev-local`
 
-**Status:** Accepted (design) · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O5) · **Amends:** ADR-045
+**Status:** Accepted · **Date:** 2026-12-02 · **Targets:** `ts-ai-decision` (feature O5) · **Amends:** ADR-045
 
 **Decision.** `ts-ai-decision` exports `startKevServer(options)`.
 - It spawns `uv run --extra serve python -m kev.serve` in a caller-supplied Kev checkout, only through

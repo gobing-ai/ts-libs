@@ -8,25 +8,25 @@ feature: O1
 
 # LLM agent decision backend and sampled-driver core
 
-Built for feature O1 (ADR-038, ADR-039; tasks 0114-0116). Packages: `packages/ai-runner` (core),
-`packages/decision-fm` (refactor), `packages/ai-decision` (agent driver, TypeSafe driver, registry).
+Built for feature O1 (ADR-038, ADR-039; tasks 0114-0116), relocated by feature O4 (ADR-043; tasks 0123-0127).
+Packages: `packages/ai-decision` (contract `src/contract/`, providers `src/providers/`, registry, hub);
+`packages/ai-runner` supplies only the coding-agent seam `llm-agent` samples through.
 
 ## Package graph after feature O1
 
 ```text
-ts-ai-decision ──► ts-decision-fm ──► ts-ai-runner (contract + sampled core)
-      │        ──► ts-laya-mlx    ──►      ▲
+ts-ai-decision ──► ts-ai-runner (coding-agent seam, llm-agent only)
+      │        ──► ts-infra    (hosted REST providers)
       │        ──► @typesafe-ai/sdk         │
       └────────────────────────────────────┘
-ts-decision-clef ──► ts-ai-runner, ts-infra
-ts-ai-runner ··(dynamic import, deprecated)··► ts-ai-decision   (typesafe bridge only)
+ts-ai-runner does not import ts-ai-decision (`no-ai-decision-import-in-ai-runner`).
 ```
 
-No static edge points into a driver package from `ts-ai-runner`.
+No static edge points into a provider package from `ts-ai-runner`; every provider lives in `ts-ai-decision`.
 
-## Sampled-driver core (`ts-ai-runner/src/decision/sampled-driver.ts`)
+## Sampled-driver core (`ts-ai-decision/src/contract/sampled-driver.ts`)
 
-Pure module: imports only sibling `types`, `errors`. Exported from the `ts-ai-runner` barrel.
+Pure module: imports only sibling `types`, `errors`. Exported from the `ts-ai-decision` barrel.
 
 ```typescript
 /** One ask's sampling session; opened once per ask, closed in `finally`. */
@@ -65,7 +65,7 @@ export interface SampledDecisionDriver extends DecisionDriver {
 
 export function createSampledDriver(options: SampledDriverOptions): SampledDecisionDriver;
 
-// Moved verbatim from ts-decision-fm (fm re-exports them unchanged):
+// Moved verbatim into the contract core (the fm aliases were dropped in task 0123):
 export const DECISION_INSTRUCTIONS: string; // = former FM_INSTRUCTIONS text
 export function formatDesc(desc: Desc | undefined): string;
 export function declaredOptions(question: Question): string[];
@@ -93,19 +93,20 @@ export function extractJsonAnswer(text: string): Record<string, string>;
 `extractJsonAnswer` failure modes, all `DecisionBackendError`: no JSON object found; object is not
 flat key → string. `EnumSchema` keeps the `x-order` key (fm needs it; harmless elsewhere).
 
-## `ts-decision-fm` after the refactor
+## `fm-local` provider (`ts-ai-decision/src/providers/fm/`)
 
-`createFmDriver(options)` keeps its option shape, platform check at construction, and
-`estimator` declaration. It becomes `createSampledDriver({ name: 'fm-local', sampleLabel: 'fm', … })`
+Moved here wholesale by task 0123 (ADR-043); `createFmProvider(options)` keeps the option shape,
+platform check at construction, and `estimator` declaration (`createFmDriver` remains a deprecated
+alias). It becomes `createSampledDriver({ name: 'fm-local', sampleLabel: 'fm', … })`
 whose `open` does: model guard (`'system'` only) → cached availability probe → `countPromptTokens`
 budget check → write the schema temp file; `sample` runs `runFmRespond` + `parseFmRespond` (strict
-JSON, unchanged); `close` deletes the schema file. Every previous `index.ts` export stays, re-exported
-from the core where the body moved (`FM_INSTRUCTIONS` aliases `DECISION_INSTRUCTIONS`,
-`buildFmSchema` aliases `buildEnumSchema`). Parity evidence: the existing decision-fm suite plus
+JSON, unchanged); `close` deletes the schema file. The alias-only modules are gone: use
+`DECISION_INSTRUCTIONS` and `buildEnumSchema` from the contract core (task 0123 dropped the
+`FM_INSTRUCTIONS`/`buildFmSchema`/`FmSchema` aliases). Parity evidence: the existing decision-fm suite plus
 recorded `fm respond` stdout fixtures replayed through a mocked `ProcessExecutor` produce identical
 answers and identical error classes/messages.
 
-## Agent driver (`ts-ai-decision/src/agent-driver.ts`)
+## Agent driver (`ts-ai-decision/src/providers/llm-agent.ts`)
 
 Status: **shipped** in task 0115 (the `llm-agent` registry built-in landed with it).
 
@@ -194,6 +195,6 @@ tarball). Task 0116 R4 owns the changes.
 
 ## Not changed
 
-- `packages/laya-mlx` directory and `@gobing-ai/ts-laya-mlx` name (ADR-039 Consequences).
-- `ts-decision-clef` (already a pure external driver; it may adopt `extractJsonAnswer` later — not in scope).
+- Superseded instead: `packages/laya-mlx`, `packages/decision-fm`, `packages/decision-clef`,
+  `packages/decision-gemini` and `packages/decision-openai` were all retired (ADR-043/ADR-044).
 - Neutral types, `validateQuestions` / `validateAnswers`, error taxonomy.

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { Json } from '@gobing-ai/ts-ai-runner';
 import { joinPath } from '@gobing-ai/ts-runtime';
+import type { Json } from '../src';
 import {
     buildState,
     type CatalogLoadOptions,

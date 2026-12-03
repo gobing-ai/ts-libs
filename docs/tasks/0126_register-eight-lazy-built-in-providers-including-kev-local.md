@@ -1,10 +1,10 @@
 ---
 schema_version: 1
 name: Register eight lazy built-in providers including kev-local
-status: todo
+status: done
 template: feature-impl
 created_at: 2026-12-02T19:56:58.317Z
-updated_at: "2026-12-02T20:32:39.786Z"
+updated_at: "2026-12-03T00:18:51.611Z"
 feature_id: O4
 priority: P1
 tags:
@@ -14,6 +14,8 @@ tags:
 
 dependencies: ["0123", "0124", "0125"]
 estimate_hours: 5
+done_forced: "false"
+done_reason: unforced close
 ---
 
 ## 0126. Register eight lazy built-in providers including kev-local
@@ -42,22 +44,22 @@ Rubric: E4 D1 L1 C2 R1 = 9 → decompose (integration point; depends on T1–T3)
 
 ### Requirements
 
-- [ ] R1. `providers/kev.ts` exports `createKevProvider(options?: KevProviderOptions): DecisionProvider`.
+- [x] R1. `providers/kev.ts` exports `createKevProvider(options?: KevProviderOptions): DecisionProvider`.
   - Built as `{ ...createTypesafeProvider({ apiKey, baseURL, model, timeoutMs, fetch }), name: 'kev-local' }` with defaults `baseURL = 'http://127.0.0.1:8008'`, `model = 'kev-latest'`, `apiKey = 'local'`.
   - The per-call `model` still wins, exactly as in typesafe.
-- [ ] R2. A refused connection to Kev surfaces as `DecisionConnectionError`. `DecisionHub` classifies `DecisionConnectionError` thrown during ask as `reason: 'no-backend'`; the classification at `hub.ts:592-596` gains one `instanceof` branch.
-- [ ] R3. `new DecisionMakerRegistry()` pre-registers `typesafe`, `kev-local`, `llm-agent`, `fm-local`, `laya-local`, `clef`, `gemini`, `openai`, in that order (`names()` returns this order). No factory runs before the first `resolve`.
-- [ ] R4. `BuiltinMakerOptions = { providerOptions?: BuiltinProviderOptions; env?: Record<string, string | undefined> }`. `makerOptions` and `driverOptions` are removed.
+- [x] R2. A refused connection to Kev surfaces as `DecisionConnectionError`. `DecisionHub` classifies `DecisionConnectionError` thrown during ask as `reason: 'no-backend'`; the classification at `hub.ts:592-596` gains one `instanceof` branch.
+- [x] R3. `new DecisionMakerRegistry()` pre-registers `typesafe`, `kev-local`, `llm-agent`, `fm-local`, `laya-local`, `clef`, `gemini`, `openai`, in that order (`names()` returns this order). No factory runs before the first `resolve`.
+- [x] R4. `BuiltinMakerOptions = { providerOptions?: BuiltinProviderOptions; env?: Record<string, string | undefined> }`. `makerOptions` and `driverOptions` are removed.
   - Explicit options win, then env. Env fallbacks: `TYPESAFE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `KEV_BASE_URL`.
   - env is read inside the factory, with a default of `getProcessEnv()`.
-- [ ] R5. A missing credential (typesafe/clef/gemini/openai) or a missing `laya-local` agent → `DecisionConfigError` thrown from the factory → hub `reason: 'no-backend'`.
-- [ ] R6. Catalog chain `["kev-local", "llm-agent"]` with kev refused and llm-agent unavailable: the hub records both attempts in order, each with `no-backend` or `error`, and returns the declared fallback. With llm-agent answering, it returns llm-agent's answer.
-- [ ] R7. Export `createKevProvider`, `KevProviderOptions`, `BuiltinProviderOptions` and `BUILTIN_MAKER_NAMES` from the main barrel.
+- [x] R5. A missing credential (typesafe/clef/gemini/openai) or a missing `laya-local` agent → `DecisionConfigError` thrown from the factory → hub `reason: 'no-backend'`.
+- [x] R6. Catalog chain `["kev-local", "llm-agent"]` with kev refused and llm-agent unavailable: the hub records both attempts in order, each with `no-backend` or `error`, and returns the declared fallback. With llm-agent answering, it returns llm-agent's answer.
+- [x] R7. Export `createKevProvider`, `KevProviderOptions`, `BuiltinProviderOptions` and `BUILTIN_MAKER_NAMES` from the main barrel.
 
 ### Acceptance Criteria
 
-- [ ] AC1 — Every embedded provider is a named built-in maker that DecisionHub can chain
-- [ ] AC2 — kev-local speaks the TypeSafe System One wire to a local Kev server
+- [x] AC1 — Every embedded provider is a named built-in maker that DecisionHub can chain
+- [x] AC2 — kev-local speaks the TypeSafe System One wire to a local Kev server
 
 ### Q&A
 
@@ -144,18 +146,114 @@ const reason = !inAsk || error instanceof DecisionConfigError || error instanceo
 
 ### Solution
 
-<!-- Filled during implementation: file:line change map and concise rationale. -->
+All eight providers are lazy built-in makers, `kev-local` is the TypeSafe provider pointed at a
+caller-run Kev server, and a refused connection now classifies as `no-backend`.
+
+| Path | Change |
+| --- | --- |
+| `packages/ai-decision/src/providers/kev.ts` | `createKevProvider(options?)` wraps `createTypesafeProvider` with `apiKey = 'local'`, `baseURL = 'http://127.0.0.1:8008'`, `model = 'kev-latest'` and renames the seam to `kev-local`; a per-call `model` still wins; nothing is started or probed. |
+| `packages/ai-decision/src/hub.ts:586-591` | Classification gains `DecisionConnectionError` → `no-backend`, because an unreachable backend is "no backend"; `error`/`timeout` mappings are unchanged. |
+| `packages/ai-decision/src/registry.ts:11-62` | `BUILTIN_MAKER_NAMES` = `typesafe`, `kev-local`, `llm-agent`, `fm-local`, `laya-local`, `clef`, `gemini`, `openai` (registration order, `names()` order); `BuiltinProviderOptions` is a typed per-name bag; `BuiltinMakerOptions` is `{ providerOptions?, env? }` — the interim `makerOptions`/`driverOptions` are gone. |
+| `packages/ai-decision/src/registry.ts:64-124` | Each factory is `() => createDecisionMaker({ provider: create<X>Provider(resolved) })` with `resolved = { ...envDefaults, ...providerOptions[name] }`; env is read lazily inside the factory (default `getProcessEnv()`), so construction never touches env or the network; a still-missing credential throws `DecisionConfigError('<name>: missing <ENV>', '<ENV>')`. |
+| `packages/ai-decision/src/index.ts` | `createKevProvider`/`KevProviderOptions` (provider barrel) plus `BUILTIN_MAKER_NAMES`/`BuiltinProviderOptions`/`BuiltinMakerOptions` (registry barrel) are exported (R7). |
+| `packages/ai-decision/tests/providers/kev.test.ts` | Default request shape (`http://127.0.0.1:8008`, `kev-latest`, non-empty bearer), overrides + per-call model, `name === 'kev-local'`, refused fetch → `DecisionConnectionError`, and a missing `GEMINI_API_KEY` → `DecisionConfigError`. |
+| `packages/ai-decision/tests/registry.test.ts` | Names order, "no factory runs before the first resolve", env→credential fallback, explicit options beating env, missing credential per provider, plus the existing memoisation/concurrency cases with the renamed options. |
+| `packages/ai-decision/tests/hub.test.ts` | `['kev-local','llm-agent']` chain: kev refused records `no-backend` and the chain advances; with llm-agent answering it returns that answer; the missing-key case now reads `DecisionConfigError('typesafe: missing TYPESAFE_API_KEY')`. |
+| `packages/ai-decision/tests/output/hub-e2e-transcript.json` | The recorded `no-backend: missing key` row updated to the registry's config error. |
+| `docs/00_ADR.md` (ADR-045) | "An unreachable server is a backend error" corrected to `DecisionConnectionError` → hub `no-backend` (task 0126 R2). |
+
+**Env table.** `TYPESAFE_API_KEY` (typesafe), `KEV_BASE_URL` (kev-local, optional), `CLOUDFLARE_ACCOUNT_ID`
++ `CLOUDFLARE_API_TOKEN` (clef), `GEMINI_API_KEY` (gemini), `OPENAI_API_KEY` (openai); `llm-agent`,
+`fm-local` and `laya-local` take no credential (`laya-local` needs a caller-loaded agent).
+
+**Breaking, recorded for 0127:** `makerOptions`/`driverOptions` are removed in favour of
+`providerOptions` + `env`, a missing credential is `DecisionConfigError` (not `DecisionAuthError`), and a
+refused connection changes hub reason from `error` to `no-backend`.
+
+**Gate.** `bun run spur-check` clean (551 files, 14 workspace typechecks, ~3.2k tests, both rule presets,
+60/60 rule-fixture pairs) and `bun run build` green.
 
 ### Testing
 
-<!-- Filled during verification: commands run, outcomes, coverage claim or N/A. -->
+**Pipeline verify results**
+
+- Verdict: PASS (from verdict artifact)
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| R1 | MET | `providers/kev.ts:31-45` wraps `createTypesafeProvider` with the local defaults and the `kev-local` name; per-call model wins (`tests/providers/kev.test.ts`). |
+| R2 | MET | `providers/typesafe.ts` maps `APIConnectionError` → `DecisionConnectionError`; `hub.ts:586-591` classifies it `no-backend`; the kev chain case records it. |
+| R3 | MET | `registry.ts:11-20` names tuple, `:64-124` eight lazy registrations; `tests/registry.test.ts` asserts order and no-construction-before-resolve. |
+| R4 | MET | `registry.ts:39-47` options shape; env read lazily inside factories; env fallback and explicit-wins covered. |
+| R5 | MET | `registry.ts:69-122` `DecisionConfigError('<name>: missing <ENV>', '<ENV>')`; `createLayaProvider` guards the agent; hub reads `no-backend`. |
+| R6 | MET | `tests/hub.test.ts` kev chain: both attempts recorded, fallback returned with llm-agent unavailable, llm-agent answer returned when it answers. |
+| R7 | MET | `src/index.ts` exports the kev and registry barrels. |
+
+| Acceptance Criteria | Status | Evidence Type | Evidence |
+|---------------------|--------|---------------|----------|
+| AC1 — Every embedded provider is a named built-in maker that DecisionHub can chain | MET | test | `registry.ts:11-20,64-124`; `tests/registry.test.ts` + `tests/hub.test.ts`; `bun run spur-check` green |
+| AC2 — kev-local speaks the TypeSafe System One wire to a local Kev server | MET | test | `providers/kev.ts`; `tests/providers/kev.test.ts` (request shape, bearer, connection-error path) |
+- Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review
 
-<!-- Filled during review: P1-P4 findings, residual risk, and final disposition. -->
+Merged review of the 0126 diff (functional traceability + SECUA + architecture depth). Coordinate
+review only: no edits were made from this stage.
+
+#### Functional traceability
+
+| Req | Status | Evidence |
+| --- | --- | --- |
+| R1 | MET | `providers/kev.ts:31-45` wraps `createTypesafeProvider` with the local defaults and the `kev-local` name; per-call model wins (`tests/providers/kev.test.ts`). |
+| R2 | MET | `providers/typesafe.ts` maps `APIConnectionError` → `DecisionConnectionError`; `hub.ts:586-591` classifies it `no-backend`; the kev chain case records it. |
+| R3 | MET | `registry.ts:11-20` names tuple, `:64-124` eight lazy registrations; `tests/registry.test.ts` asserts order and no-construction-before-resolve. |
+| R4 | MET | `registry.ts:39-47` options shape; env read lazily inside factories; env fallback and explicit-wins covered. |
+| R5 | MET | `registry.ts:69-122` `DecisionConfigError('<name>: missing <ENV>', '<ENV>')`; `createLayaProvider` guards the agent; hub reads `no-backend`. |
+| R6 | MET | `tests/hub.test.ts` kev chain: both attempts recorded, fallback returned with llm-agent unavailable, llm-agent answer returned when it answers. |
+| R7 | MET | `src/index.ts` exports the kev and registry barrels. |
+
+#### Acceptance criteria
+
+| AC | Status | Evidence Type | Evidence |
+| --- | --- | --- | --- |
+| AC1 — Every embedded provider is a named built-in maker that DecisionHub can chain | MET | test | `registry.ts:11-20,64-124`; `tests/registry.test.ts` + `tests/hub.test.ts`; `bun run spur-check` green |
+| AC2 — kev-local speaks the TypeSafe System One wire to a local Kev server | MET | test | `providers/kev.ts`; `tests/providers/kev.test.ts` (request shape, bearer, connection-error path) |
+
+#### SECUA
+
+- **Security** — the placeholder bearer (`local`) is explicit and documented; no credential is logged,
+  and the env is injected rather than read at construction.
+- **Error handling** — one classification branch added; every factory failure is a typed
+  `DecisionConfigError`, and a refused connection is a classification rather than a request failure.
+- **Concurrency** — memoisation is untouched: a pending resolve is shared and a rejected one is cleared.
+- **Usability** — the eight names are one exported tuple, so documentation and tests cannot drift.
+
+#### Architecture depth
+
+The registry is the single place that knows env → credential mapping, and every provider stays a
+shallow factory. `kev-local` reuses the TypeSafe recipe instead of a second wire client, so the
+package gains a capability without a new transport.
+
+#### Findings
+
+| Priority | Finding | Disposition |
+| --- | --- | --- |
+| P4 | `makerOptions`/`driverOptions` removal, `DecisionConfigError` instead of `DecisionAuthError`, and the `no-backend` reclassification are breaking. | accepted; recorded for the 0127 CHANGELOG |
+| P4 | A chain ending at a failing `llm-agent` reports `error` (last attempt) while both attempts stay recorded. | accepted (existing chain semantics) |
+| P4 | Kev is never started or probed here. | accepted (feature O5 / ADR-046) |
+
+No open P1–P3. Verification evidence: `bun run spur-check` clean (551 files, 14 typechecks, both rule
+presets, 60/60 rule-fixture pairs) and `bun run build` green.
+
+Verdict: PASS
 
 ### References
 
 <!-- Links to the parent feature, design docs, related tasks, or external references. -->
 
 ### History
+
+- 2026-12-03T00:18:11.539Z todo → wip (system)
+- 2026-12-03T00:18:50.745Z wip → testing (system)
+- 2026-12-03T00:18:51.606Z testing → done (system)
+

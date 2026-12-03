@@ -1,4 +1,4 @@
-import type { Desc, Json } from '@gobing-ai/ts-ai-runner';
+import type { Desc, Json } from './contract/types';
 
 /** Jev question types a decision can declare (task 0089 R4). */
 export type DecisionType = 'choice' | 'score' | 'noul';

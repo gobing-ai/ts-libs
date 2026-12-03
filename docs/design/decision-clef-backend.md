@@ -1,12 +1,14 @@
 ---
 name: Clef decision backend
-status: built
+status: superseded
 updated_at: 2026-10-09
 adr: ADR-037
 feature: A3
 ---
 
 # Clef decision backend
+
+> **Superseded (ADR-043, 2026-12-02):** this document describes a retired package. The live surface is [ai-decision-consolidation.md](ai-decision-consolidation.md).
 
 Implemented in feature A3. Decision: ADR-037. Package: `packages/decision-clef`.
 

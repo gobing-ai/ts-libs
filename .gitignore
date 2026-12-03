@@ -111,3 +111,5 @@ vendors/
 **/.spur/memory/
 **/.spur/server-owner.lock/
 /docs/dogfood/
+packages/ai-decision/tests/fixtures/fake-kev/kev/pids.txt
+packages/ai-decision/tests/fixtures/fake-kev/uv.lock

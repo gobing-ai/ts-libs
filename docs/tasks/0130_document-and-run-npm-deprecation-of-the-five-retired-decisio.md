@@ -1,10 +1,10 @@
 ---
 schema_version: 1
 name: Document and run npm deprecation of the five retired decision packages
-status: todo
+status: wip
 template: feature-impl
 created_at: 2026-12-02T21:11:07.421Z
-updated_at: "2026-12-02T21:57:11.173Z"
+updated_at: "2026-12-03T01:42:13.354Z"
 feature_id: O6
 priority: P2
 tags:
@@ -100,7 +100,30 @@ Invariants:
 
 ### Solution
 
-<!-- Filled during implementation: file:line change map and concise rationale. -->
+The retirement procedure is documented, reversible and gated on preconditions; the npm writes
+themselves are operator-run and have **not** been executed, because their preconditions do not hold
+yet (0.9.0 is not published).
+
+| Area | Change |
+| --- | --- |
+| `docs/PACKAGE_RELEASE.md:191-266` (R1) | New `## Retiring a package` section: (a) the replacement version must exist, (b) the packages must be gone from `packages/`, (c) no retired name may have shipped at ≥ `0.9.0`; `npm login` with 2FA (or `NPM_CONFIG_OTP=<code>` non-interactively); one `npm deprecate @gobing-ai/<pkg>@"<=0.8.9" "<message>"` per package with the replacement factory named; a note that `<=0.8.9` also matches the `0.0.0-stage` pre-releases because npm resolves with `includePrerelease`; verification of both the latest and a pre-release; undo via the same spec with an empty message. |
+| `CHANGELOG.md:64-67` (R2) | One bullet in the 0.9.0 section recording that the five retired packages are deprecated on npm after the release, pointing at `@gobing-ai/ts-ai-decision`, with exactly one `<!-- src: docs/PACKAGE_RELEASE.md:191 … -->` anchor (the `changelog-claim-citation` rule passes). |
+
+**Precondition evidence collected 2026-12-02 (read-only `npm view`), R3:**
+
+| Check | Result |
+| --- | --- |
+| `npm view @gobing-ai/ts-ai-decision@0.9.0 version` | fails — `0.9.0` is not published yet (the lockstep release is operator-run and not part of this batch) |
+| `ls packages` for the five retired directories | no match (task 0127) |
+| `npm view @gobing-ai/ts-{decision-fm,laya-mlx,decision-clef,decision-gemini,decision-openai} version` | `0.8.9` for all five |
+
+Because precondition (a) fails, `npm deprecate` was **not** run (R3: the agent never runs
+`npm login`, `npm deprecate` or `npm unpublish`). AC2 therefore stays **UNMET** until the operator
+publishes 0.9.0 and runs the five commands; the `npm view … deprecated` output then belongs in this
+section.
+
+**Gate.** `bun run spur-check` clean (both rule presets, 60/60 rule-fixture pairs, 3,244 tests) and
+`bun run build` green for all 10 packages.
 
 ### Testing
 
@@ -108,10 +131,59 @@ Invariants:
 
 ### Review
 
-<!-- Filled during review: P1-P4 findings, residual risk, and final disposition. -->
+Merged review of the 0130 diff (functional traceability + SECUA + architecture depth). Coordinate
+review only: no edits were made from this stage, and no npm write was run.
+
+#### Functional traceability
+
+| Req | Status | Evidence |
+| --- | --- | --- |
+| R1 | MET | `docs/PACKAGE_RELEASE.md:191-266` — preconditions, login, the five `npm deprecate` commands with their factory hints, the `includePrerelease` note, verification of latest + pre-release, and the reversible undo. |
+| R2 | MET | `CHANGELOG.md:64-67` — one 0.9.0 bullet pointing at `@gobing-ai/ts-ai-decision` with exactly one `<!-- src: … -->` anchor; `changelog-claim-citation` passes. |
+| R3 | MET | No npm write was executed. The read-only preconditions are recorded in `## Solution`: `ts-ai-decision@0.9.0` is unpublished (so the step is refused), the five directories are gone, and all five names still print `0.8.9`. |
+
+#### Acceptance criteria
+
+| AC | Status | Evidence Type | Evidence |
+| --- | --- | --- | --- |
+| AC1 — PACKAGE_RELEASE.md documents a repeatable, reversible retirement procedure | MET | static-ref | `docs/PACKAGE_RELEASE.md:191-266` |
+| AC2 — Every retired decision package is deprecated on npm | UNMET | command | `npm view @gobing-ai/ts-ai-decision@0.9.0 version` fails (unpublished); the five names still resolve to `0.8.9`; R3 reserves the writes to the operator |
+| AC3 — Deprecation is refused until its preconditions hold | MET | static-ref | `docs/PACKAGE_RELEASE.md:198-215` plus the recorded check showing precondition (a) failing today |
+
+#### SECUA
+
+- **Security** — the procedure keeps npm credentials in the operator's hands; the agent ran only
+  read-only `npm view`.
+- **Reversibility** — the undo is the same spec with an empty message; unpublish is explicitly out of
+  scope because it is destructive.
+- **Failure modes** — the "stop and widen by hand" rule closes the only silent gap (`<=0.8.9` missing a
+  hypothetical 0.9.0 of a retired name).
+
+#### Architecture depth
+
+One document owns the retirement lifecycle next to the release lifecycle it belongs to, and the
+CHANGELOG points at it rather than restating the commands. The task stays honest: the doc is done, the
+npm state is not, and the reason is a precondition rather than a missing implementation.
+
+#### Findings
+
+| Priority | Finding | Disposition |
+| --- | --- | --- |
+| P2 | AC2 UNMET — the five packages are still un-deprecated on npm. | blocked on the operator-run 0.9.0 release + `npm login`; procedure ready |
+| P4 | `<=0.8.9` would miss a retired name shipping at ≥ 0.9.0. | made a hard precondition with a stop rule |
+| P4 | Deprecation does not hide the package from search/install. | documented as the intended reversible signal |
+
+Open P2 (AC2), so this review is **not** PASS. Verification evidence for the documentation itself:
+`bun run spur-check` clean (3,244 tests, both rule presets, 60/60 rule-fixture pairs) and `bun run
+build` green for all 10 packages.
+
+Verdict: PARTIAL
 
 ### References
 
 <!-- Links to the parent feature, design docs, related tasks, or external references. -->
 
 ### History
+
+- 2026-12-03T01:41:38.558Z todo → wip (system)
+

@@ -1,9 +1,9 @@
 # @gobing-ai/ts-ai-decision
 
-The home of the **decision family** in ts-libs: declarative YAML **decision catalogs**, the
-**`DecisionMakerRegistry`** that names every decision maker, and the fallback-guaranteed
-**`DecisionHub`** that serves them (ADR-033). Applications depend on this package; the concrete
-decision backends stay in their own packages and are bundled or registered here.
+The **whole decision plane** in ts-libs (ADR-043/ADR-044/ADR-045): the neutral
+`DecisionProvider`/`DecisionMaker` contract, eight embedded providers, the **`DecisionMakerRegistry`**
+that names them, and the fallback-guaranteed **`DecisionHub`** that serves declarative YAML catalogs.
+Applications depend on this package alone; `@gobing-ai/ts-ai-runner` exports no decision symbol.
 
 A catalog declares named, static decision points whose shape follows TypeSafe AI's Jev question
 spec (`type` / `instructions` / `criteria`), with a required `fallback`, so every decision always
@@ -11,29 +11,90 @@ has a concrete answer no matter which backend is configured or available.
 
 ## The decision family at a glance
 
-| Layer | Package | Owns |
-|-------|---------|------|
-| Contract | `@gobing-ai/ts-ai-runner` | Neutral `Question` / `Answer` types, `DecisionDriver`, `createDecisionMaker`, `validateQuestions` / `validateAnswers`, the `Decision*Error` taxonomy |
-| Hub (this package) | `@gobing-ai/ts-ai-decision` | Catalog schema + loader, parameter rendering, `DecisionMakerRegistry`, `DecisionHub`, `createDecisionHub`, the TypeSafe and `llm-agent` drivers |
-| Backends | `ts-decision-fm`, `ts-laya-mlx`, `ts-decision-clef` | One `DecisionDriver` each; they depend only on the contract, never on this package |
+| Layer | Module | Owns |
+|-------|--------|------|
+| Contract | `src/contract/` | Neutral `Question`/`Answer` types, `DecisionProvider` (`DecisionDriver` is its deprecated alias), `createDecisionMaker`, the `Decision*Error` taxonomy, `validateQuestions`/`validateAnswers`, and the sampler core |
+| Providers | `src/providers/` | `typesafe`, `kev-local`, `llm-agent`, `fm-local`, `laya-local`, `clef`, `gemini`, `openai` — one `DecisionProvider` each |
+| Registry + hub | `src/registry.ts`, `src/hub.ts` | `DecisionMakerRegistry`, `DecisionHub`, `createDecisionHub`, catalog schema + loader, parameter rendering |
 
-The dependency direction is fixed: backends → contract, hub → contract + bundled backends. That is
-why backends live outside this package (ADR-033, ADR-037) — a backend that imported the hub would
-create a cycle with the bundled built-ins.
+Dependencies run one way: `ts-ai-runner` supplies only the coding-agent seam `llm-agent` samples
+through, `ts-infra` the hosted REST transport, `ts-runtime` env/paths/process execution.
 
 ### Decision makers
 
-| Maker name | Backend | Package | Registered | Needs | Probabilities |
-|------------|---------|---------|------------|-------|---------------|
-| `typesafe` | TypeSafe Jev (hosted) | this package (`@typesafe-ai/sdk` 0.7.0) | built-in, lazy; hub default | `TYPESAFE_API_KEY` | from the API |
-| `fm-local` | Apple Foundation Models via `fm` (ADR-029/030) | `ts-decision-fm` | built-in, lazy | macOS on Apple silicon, `fm` CLI | k-sample frequencies |
-| `laya-local` | Laya on MLX, warm Python worker (ADR-027/028) | `ts-laya-mlx` (optional; installed on macOS only, ADR-041) | built-in, lazy | Apple silicon, Laya model + Python env. Other hosts fall back (`no-backend`) | from the local model |
-| `llm-agent` | Any `ts-ai-runner` coding agent / model (ADR-038) | this package (`ts-ai-runner` surface) | built-in, lazy | an installed agent CLI | k-sample frequencies (accepted = all samples agreed) |
-| `clef` | Cloudflare Workers AI Clef (ADR-037) | `ts-decision-clef` | consumer-registered | Cloudflare account ID + API token | from the API |
+`BUILTIN_MAKER_NAMES` is the registration order and the `names()` order.
 
-Built-ins are registered lazily: naming, listing and describing makers never constructs a driver,
-so a host without a backend's prerequisites only notices when a decision actually routes to it —
-and then gets the declared fallback (`reason: 'no-backend'` or `'error'`), not an exception.
+| Maker name | Backend | Options (`providerOptions.<name>`) | Env fallback | Needs | Probabilities |
+|------------|---------|-----------------------------------|--------------|-------|---------------|
+| `typesafe` | TypeSafe Jev (hosted), `@typesafe-ai/sdk` 0.7.0 | `Partial<TypesafeProviderOptions>` | `TYPESAFE_API_KEY` | a key | from the API |
+| `kev-local` | TypeSafe wire against a caller-run Kev server (ADR-045/046) | `KevProviderOptions` | `KEV_BASE_URL` | a reachable Kev server | from the server |
+| `llm-agent` | Any installed coding agent / model (ADR-038) | `AgentProviderOptions` | — | an installed agent CLI | k-sample frequencies |
+| `fm-local` | Apple Foundation Models via `fm` (ADR-029/030) | `FmProviderOptions` | — | macOS 27 on Apple silicon, `fm` CLI | k-sample frequencies |
+| `laya-local` | Caller-loaded laya-ts agent (ADR-044) | `Partial<LayaProviderOptions>` (`{ agent }`) | — | a loaded laya-ts agent | from the local model |
+| `clef` | Cloudflare Workers AI Clef, `clef`/`clef-flash`/`clef-omni` (ADR-037/043) | `Partial<ClefProviderOptions>` | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` | account + token | from the API |
+| `gemini` | Gemini Decision 1 (ADR-042/043) | `Partial<GeminiProviderOptions>` | `GEMINI_API_KEY` | a key | from the API |
+| `openai` | GPT-6 Luna (ADR-042/043) | `Partial<OpenAIProviderOptions>` | `OPENAI_API_KEY` | a key | from the API |
+
+Built-ins are registered lazily: naming, listing and describing makers never constructs a provider
+and never reads the env, so a host without a backend's prerequisites only notices when a decision
+routes to it — and then gets the declared fallback (`reason: 'no-backend'`), not an exception. The
+env is read inside the factory: `new DecisionMakerRegistry({ builtins: { env, providerOptions } })`,
+where `providerOptions` wins over `env` and `env` defaults to `getProcessEnv()`.
+
+### kev-local
+
+Kev 1.0 speaks the TypeSafe System One wire unchanged, so `kev-local` is that provider pointed at a
+server you run — or, opt-in, at one this library owns.
+
+```bash
+# run it yourself (the default assumption; the production shape is launchd/systemd)
+uv run --extra serve python -m kev.serve    # http://127.0.0.1:8008, model kev-latest
+```
+
+```ts
+// or let the registry own the process for the lifetime of the maker (ADR-046, opt-in)
+const registry = new DecisionMakerRegistry({
+    builtins: {
+        providerOptions: {
+            'kev-local': {
+                autoStart: {
+                    kevDir: '/path/to/kev-0.8b',   // a checkout holding pyproject.toml
+                    run: 'jaredpalmer/kev-0.8b',   // also passed as --fallback
+                    port: 8008,
+                },
+            },
+        },
+    },
+});
+const maker = await registry.resolve('kev-local'); // starts the server on first resolve
+await maker.dispose?.();                            // stops it (SIGTERM, then SIGKILL)
+```
+
+| Topic | Behaviour |
+| --- | --- |
+| Defaults | `baseURL = http://127.0.0.1:8008`, `model = kev-latest`, `apiKey = 'local'`; a per-call `model` still wins, and `KEV_BASE_URL` overrides the URL when no explicit option is given |
+| First start | `uv run --extra serve` syncs the environment and Kev downloads its checkpoint on first use, which can take minutes: `readyTimeoutMs` defaults to 600 s. Pre-sync with `uv sync --extra serve` if you want the first ask to be fast |
+| `uvPath` | Defaults to `uv`; set it when the service PATH (launchd/systemd) does not include `~/.local/bin` |
+| Already running | A server that answers `GET /v1/models` is reused: nothing is spawned, `pid` is `null`, `dispose` is a no-op |
+| Shutdown | `maker.dispose()` awaits the full stop (SIGTERM, then SIGKILL after `killGraceMs`). SIGKILL reaches only the `uv` pid, so a python grandchild can outlive a server that ignores SIGTERM — the known ceiling; a process-group option on `runStreaming` is the upgrade |
+| Failure | A refused connection is a `DecisionConnectionError`, which the hub reports as `reason: 'no-backend'`, so a chain such as `[kev-local, llm-agent]` advances |
+| Production | Prefer a caller-managed server (launchd/systemd) and leave `autoStart` unset: the library then never spawns, probes only for reuse, and owns no process |
+
+### laya-local
+
+`laya-ts` is not on npm, so nothing is bundled: load the agent yourself and pass it in.
+
+```ts
+import { Agent } from 'laya-ts';                        // your build of laya-ts v0.5.12
+import { createDecisionMaker, createLayaProvider } from '@gobing-ai/ts-ai-decision';
+
+const agent = await Agent.load('/path/to/laya-checkpoint');   // your ONNX export step
+const decisions = createDecisionMaker({ provider: createLayaProvider({ agent }) });
+```
+
+The provider is a structural port: a question is mapped to laya's `{ type, instructions, criteria }`
+and its `SystemOneResult` answers are mapped back, with `result.model` reported as `servedModel`.
+There is no `model` option (the checkpoint fixes it) and no process bridge.
 
 ## Quick start
 
@@ -196,26 +257,25 @@ Choose a probability-native maker where the floor must discriminate.
 consumers register:
 
 ```ts
-import { createDecisionMaker } from '@gobing-ai/ts-ai-runner';
-import { DecisionMakerRegistry } from '@gobing-ai/ts-ai-decision';
-import { createClefDriver } from '@gobing-ai/ts-decision-clef';
+import { createDecisionMaker, createClefProvider, DecisionMakerRegistry } from '@gobing-ai/ts-ai-decision';
 
-const registry = new DecisionMakerRegistry(); // pass `builtins: false` to start empty
-registry.register('clef', () =>
-    createDecisionMaker({ driver: createClefDriver({ accountId, apiToken }) }),
+const registry = new DecisionMakerRegistry({
+    builtins: { providerOptions: { clef: { accountId, apiToken } } }, // or builtins: false to start empty
+});
+registry.register('clef-eu', () =>
+    createDecisionMaker({ provider: createClefProvider({ accountId, apiToken, model: 'clef-omni' }) }),
 );
 
 registry.has('fm-local');                          // true — nothing was constructed yet
 const maker = await registry.resolve('fm-local');  // factory runs here, once, and is memoised
-registry.names();                                  // ['typesafe', 'fm-local', 'laya-local', 'llm-agent', 'clef']
+registry.names();                                  // BUILTIN_MAKER_NAMES order, then 'clef-eu'
 ```
 
 Registering builds nothing; the first `resolve` runs a factory and memoises the maker, and a
 factory that throws is not memoised, so a later `resolve` retries. Invalid or duplicate names
 throw `DecisionRegistryError`; unknown names throw `UnknownDecisionMakerError { name }`; factory
-errors propagate unchanged. Pass `builtins: { makerOptions, driverOptions }` to tune the
-built-ins (env/keys/timeouts via `makerOptions`; executor/client injection via
-`driverOptions['fm-local']` / `driverOptions['laya-local']` / `driverOptions['llm-agent']`).
+errors propagate unchanged. Pass `builtins: { providerOptions, env }` to tune the built-ins: one
+typed options bag per name plus an injectable env (see the table above).
 
 ### Configuring `llm-agent`
 
@@ -224,17 +284,16 @@ built-ins (env/keys/timeouts via `makerOptions`; executor/client injection via
 empirical sample frequencies — the agent is never asked for a confidence (ADR-030).
 
 ```ts
-import { createAgentDriver } from '@gobing-ai/ts-ai-decision';
-import { createDecisionMaker } from '@gobing-ai/ts-ai-runner';
+import { createAgentProvider, createDecisionMaker, DecisionMakerRegistry } from '@gobing-ai/ts-ai-decision';
 
 const registry = new DecisionMakerRegistry({
     builtins: {
-        driverOptions: { 'llm-agent': { agent: 'claude', model: 'haiku', samples: 3 } },
+        providerOptions: { 'llm-agent': { agent: 'claude', model: 'haiku', samples: 3 } },
     },
 });
 // Extra instances under their own names, e.g. a cheap second opinion:
 registry.register('llm-haiku', () =>
-    createDecisionMaker({ driver: createAgentDriver({ agent: 'claude', model: 'haiku' }) }),
+    createDecisionMaker({ provider: createAgentProvider({ agent: 'claude', model: 'haiku' }) }),
 );
 ```
 
@@ -257,9 +316,8 @@ or `sessionDir`.
 later is picked up without rebuilding the maker; no agent at all raises `DecisionConfigError` with
 code `AGENT`, which the hub reports as `reason: 'no-backend'` so the decision uses its fallback.
 
-`dispose(name?)` releases the resources of already-`resolve`d makers — a `laya-local` maker holds
-a warm Python worker whose open pipes keep the calling process alive until it is closed
-(reachable from a hub as `hub.registry.dispose()`). It never runs an unresolved factory just to
+`dispose(name?)` releases the resources of already-`resolve`d makers (reachable from a hub as
+`hub.registry.dispose()`); the laya agent belongs to the caller, so the provider never disposes it. It never runs an unresolved factory just to
 close it, ignores unknown names, and returns each entry to its unresolved state, so a later
 `resolve` builds a fresh maker instead of handing back a closed one.
 
@@ -268,43 +326,38 @@ The same registry can be handed to `createDecisionHub({ registry })` or extended
 
 ## Adding a decision backend
 
-New backends follow the existing pattern rather than landing inside this package:
+Backends live inside this package (ADR-043): one module under `src/providers/<name>.ts` exporting
+`create<Name>Provider` + `<Name>ProviderOptions`.
 
-1. Implement `DecisionDriver` from `@gobing-ai/ts-ai-runner` in its own package
-   (`packages/decision-<name>`, published as `@gobing-ai/ts-decision-<name>`). Depend only on the
-   contract (and ts-runtime / ts-infra seams for platform or HTTP access); never import
-   `@gobing-ai/ts-ai-decision`.
+1. Implement `DecisionProvider` from `../contract/types`, importing the error taxonomy and validators
+   from `../contract/*`. Platform access goes through `ts-runtime`; HTTP through `ts-infra`'s
+   `APIClient`; a vendor SDK is allowed only under `src/providers/**`.
 2. Return answers that pass `validateAnswers`, translate every transport failure into the
    `Decision*Error` taxonomy, and never invent a confidence the backend does not produce
-   (ADR-030: sampled backends report empirical frequencies only).
-3. Make it reachable by name: consumers register it (`clef` pattern), or — when it should be
-   available out of the box — add a lazy built-in to `DecisionMakerRegistry` with its options
-   under `builtins.driverOptions`.
-4. Add the boundary to `.spur/rules/typescript/decision-boundaries.yaml` and an ADR entry in
+   (ADR-030: sampled providers report empirical frequencies only).
+3. Make it reachable by name: add it to `BUILTIN_MAKER_NAMES` and register a lazy factory in
+   `DecisionMakerRegistry` (env fallback inside the factory, explicit `providerOptions` first), or
+   leave it to consumers via `registry.register`.
+4. Add its boundary to `.spur/rules/typescript/decision-boundaries.yaml` and an ADR entry in
    `docs/00_ADR.md`.
 
 Capabilities every maker benefits from (routing, fallback, catalog features, registry
 lifecycle) belong in this package.
 
-## TypeSafe driver
+## TypeSafe provider
 
-`createTypesafeDriver(config)` ships here since task 0116 (ADR-039): `@gobing-ai/ts-ai-runner` keeps
-only the neutral contract, so the driver and the pinned `@typesafe-ai/sdk` (0.7.0) live in this
-package. It implements both `ask` and `askWithMeta` (reporting `SystemOneResult.model` as
-`servedModel`).
+`createTypesafeProvider(config)` (deprecated alias `createTypesafeDriver`) is the only module that
+imports `@typesafe-ai/sdk` (0.7.0). It implements both `ask` and `askWithMeta` (reporting
+`SystemOneResult.model` as `servedModel`).
 
 ```ts
-import { createTypesafeDriver } from '@gobing-ai/ts-ai-decision';
-import { createDecisionMaker } from '@gobing-ai/ts-ai-runner';
+import { createDecisionMaker, createTypesafeProvider } from '@gobing-ai/ts-ai-decision';
 
-const decisions = createDecisionMaker({ driver: createTypesafeDriver({ apiKey }) });
+const decisions = createDecisionMaker({ provider: createTypesafeProvider({ apiKey }) });
 ```
 
-`createDecisionMaker({ backend: 'typesafe' })` and the implicit default still resolve the same driver
-through a deprecated dynamic-import bridge in `ts-ai-runner` for one release; that path requires this
-package to be installed and reports `DecisionConfigError` (`TYPESAFE_BACKEND`) with an install hint
-when it is not. `resolveApiKey` remains in `ts-ai-runner` and is what both paths use, so
-`TYPESAFE_API_KEY` precedence is unchanged.
+There is no backend selector: `createDecisionMaker()` requires a `provider` (or the deprecated
+`driver` synonym) and throws `DecisionConfigError` naming `provider` otherwise.
 
 `@typesafe-ai/sdk` 0.7.0 raises its Node floor to 22 and compresses request bodies with zstd on
 runtimes that support it (Bun does).
@@ -312,5 +365,5 @@ runtimes that support it (Bun does).
 ## References
 
 - `docs/design/ai-decision-catalog.md` — full catalog field reference, hub and registry design.
-- `docs/00_ADR.md` — ADR-027/028 (Laya), ADR-029/030/031 (fm), ADR-033 (catalog + hub),
-  ADR-037 (Clef), ADR-038/039 (llm-agent, TypeSafe relocation).
+- `docs/00_ADR.md` — ADR-033/040 (catalog + hub), ADR-043 (contract + embedded providers),
+  ADR-044 (laya-local), ADR-045/046 (kev-local), and the superseded ADR-027/028/029/037/039/041/042.

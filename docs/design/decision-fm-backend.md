@@ -1,4 +1,10 @@
+---
+status: superseded
+---
+
 # Apple `fm` decision backend and agent
+
+> **Superseded (ADR-043, 2026-12-02):** this document describes a retired package. The live surface is [ai-decision-consolidation.md](ai-decision-consolidation.md).
 
 This document gives the concrete surface for two additions:
 - `@gobing-ai/ts-decision-fm` (source `packages/decision-fm`), a `DecisionDriver` over Apple's

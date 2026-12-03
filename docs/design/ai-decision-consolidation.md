@@ -1,6 +1,6 @@
 ---
 name: Decision contract and providers consolidated into ts-ai-decision
-status: planned
+status: built
 updated_at: 2026-12-02
 adr: ADR-043, ADR-044, ADR-045
 feature: O4

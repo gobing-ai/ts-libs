@@ -188,6 +188,83 @@ From now on this package releases with the others via `bun run bump-ver <version
 
 ---
 
+## Retiring a package
+
+Removing a package from the workspace does not remove it from npm: the last published version stays
+installable and shows no warning. Deprecation is the reversible notice that points consumers at the
+replacement. npm writes are **operator-run** — they need a personal npm login with 2FA, because OIDC
+Trusted Publishing covers only `publish` ([How releasing works here](#how-releasing-works-here)).
+
+### 1. Preconditions (all must hold before any deprecate)
+
+```bash
+# (a) the replacement version the message points at exists
+npm view @gobing-ai/ts-ai-decision@0.9.0 version      # must print 0.9.0
+
+# (b) the packages are gone from the workspace
+ls packages | grep -E '^(decision-fm|laya-mlx|decision-clef|decision-gemini|decision-openai)$'   # must print nothing
+
+# (c) no retired name shipped at or above the cut-over version
+for p in decision-fm laya-mlx decision-clef decision-gemini decision-openai; do
+  printf '%s ' "ts-$p"; npm view "@gobing-ai/ts-$p" version
+done                                                # every line must print 0.8.9
+```
+
+If (c) prints anything ≥ `0.9.0` for a retired name, **stop**: the `<=0.8.9` range below would miss
+that version, so widen the range by hand after checking what shipped.
+
+### 2. Log in
+
+```bash
+npm login            # personal account with 2FA
+```
+
+In a non-interactive shell, prefix each command with `NPM_CONFIG_OTP=<code>` instead of answering the
+prompt (the same convention as the bootstrap publish above).
+
+### 3. Deprecate
+
+One command per package, with the replacement factory named in the message:
+
+| Package | Factory |
+| --- | --- |
+| `@gobing-ai/ts-decision-fm` | `createFmProvider` |
+| `@gobing-ai/ts-laya-mlx` | `createLayaProvider` |
+| `@gobing-ai/ts-decision-clef` | `createClefProvider` |
+| `@gobing-ai/ts-decision-gemini` | `createGeminiProvider` |
+| `@gobing-ai/ts-decision-openai` | `createOpenAIProvider` |
+
+```bash
+npm deprecate @gobing-ai/ts-decision-fm@"<=0.8.9" \
+  "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createFmProvider). See CHANGELOG 0.9.0."
+```
+
+`<=0.8.9` deliberately covers every published version, and npm resolves the range with
+`includePrerelease: true`, so the `0.0.0-stage` builds of `ts-decision-clef`, `ts-decision-gemini` and
+`ts-decision-openai` are deprecated by the same spec.
+
+### 4. Verify
+
+```bash
+npm view @gobing-ai/ts-decision-fm deprecated            # prints the message
+npm view @gobing-ai/ts-decision-clef@0.0.0-stage deprecated   # pre-release covered too
+```
+
+Deprecation does not hide the package from search or `npm install`; it prints the message on install.
+That is the intended, reversible signal.
+
+### 5. Undo
+
+The same spec with an empty message clears it:
+
+```bash
+npm deprecate @gobing-ai/ts-decision-fm@"<=0.8.9" ""
+```
+
+Unpublishing is a different, destructive operation and is deliberately not covered here.
+
+---
+
 ## Requirements & notes
 
 - The publish job needs npm **≥ 11.5.1** and Node **≥ 22.14.0** for OIDC — handled in the workflow (`setup-node` + `npm install -g npm@^11.5.1`). Don't remove those steps.

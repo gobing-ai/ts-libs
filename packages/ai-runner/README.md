@@ -33,7 +33,7 @@ bun add @gobing-ai/ts-ai-runner
 | `AgentEvents` / `AiRunnerProcessEvents` | Typed event maps for agent and process-level observability |
 | `AGENT_SHIMS` / `TIER1_PRIORITY` / `TIER2_AGENTS` / `DISPLAY_ORDER` | Agent registry constants |
 | `isAgentName()` | Type guard for supported agent identifiers |
-| `createDecisionMaker()` / `q` | Batch `ask` and single-question `choice`/`score`/`noul` decisions with provider-neutral question/answer types and a `DecisionError` taxonomy |
+| agent seam | `AiRunner`, `AgentDetector`, `DoctorRunner` and the `fm` shim; the decision surface itself lives in `@gobing-ai/ts-ai-decision` |
 
 Supported agent identifiers: `claude`, `codex`, `gemini` (deprecated), `pi`, `omp`, `opencode`, `antigravity-cli`, `openclaw`, `hermes`, `grok`, `deepseek`, `fm` (text-only). The `antigravity` id is a deprecated alias of `antigravity-cli`. See [Deprecation & Aliases](#deprecation--aliases).
 
@@ -348,7 +348,7 @@ const { args } = getAgentShim('omp').getPromptCommand({
 | openclaw | ✗ (CLI `--session-id` unwired) | ✗ | degrade → fresh `agent` | ✗ | ✓ (CLI `--json`; unwired) |
 | hermes | ✗ (unverified) | ✗ | degrade → fresh `chat` | ✗ | ✗ (unverified) |
 | deepseek | ✓ (0.2.2-rc.1) | ✗ (ignored; the store is `$DSH_HOME`) | `--session-id <id>` | ✗ | ✓ (`--json`) |
-| fm | ✓ | ✓ | `--resume <file>` + `--save-transcript <file>` (file = `<sessionDir>/<sessionId>.json`) | ✗ (`fm chat` is interactive only) | ✗ (`--schema` needs a file; ts-decision-fm surface) |
+| fm | ✓ | ✓ | `--resume <file>` + `--save-transcript <file>` (file = `<sessionDir>/<sessionId>.json`) | ✗ (`fm chat` is interactive only) | ✗ (`--schema` needs a file; the `fm-local` provider surface) |
 
 **Claude session discovery:** claude has no session-dir flag and does not accept a caller-chosen
 session id at open; the headless run's session id is discovered from the process output after the
@@ -734,47 +734,33 @@ If the agent supports an auth-status command, `getAuthCommand()` already returns
 
 After these changes, the new agent is automatically available to `AiRunner`, `AgentDetector`, `DoctorRunner`, `TeamOrchestrator`, and all downstream consumers — no further registration needed.
 
-## Decision Making
+## Decision Making — moved to `@gobing-ai/ts-ai-decision`
 
-`createDecisionMaker()` exposes a provider-neutral LLM decision surface: ask N questions against one
-shared state and get typed, discriminated answers back. Questions are built with the `q` builders;
-answers are decoded into neutral `ChoiceAnswer` / `ScoreAnswer` / `NoulAnswer` types — no SDK type
-crosses this boundary.
-
-Named backends are selected with `backend:`: `laya-local` (`@gobing-ai/ts-laya-mlx`), `fm-local`
-(`@gobing-ai/ts-decision-fm`) and — deprecated — `typesafe` (`@gobing-ai/ts-ai-decision`). All three
-resolve their driver by dynamic import on first use: this package declares no dependency on any
-driver package (ADR-028/ADR-039); install the one you select. For typed, non-default driver options,
-construct the driver yourself and pass it as `driver:`.
-
-**TypeSafe moved out (ADR-039, 2026-10-19).** `createTypesafeDriver` and the pinned
-`@typesafe-ai/sdk` dependency now live in `@gobing-ai/ts-ai-decision`; this package keeps only the
-neutral contract, the validators, the sampled-driver core and `createDecisionMaker`.
+Since ADR-043 this package exports **no** decision symbol. The neutral contract
+(`DecisionProvider`/`DecisionMaker`, `q`, the `Decision*Error` taxonomy, the validators and the
+sampled-driver core) and every provider (`typesafe`, `kev-local`, `llm-agent`, `fm-local`,
+`laya-local`, `clef`, `gemini`, `openai`) live in **`@gobing-ai/ts-ai-decision`**.
 
 ```ts
-import { createDecisionMaker } from '@gobing-ai/ts-ai-runner';
-import { createTypesafeDriver } from '@gobing-ai/ts-ai-decision'; // preferred
+import { createDecisionMaker, createTypesafeProvider } from '@gobing-ai/ts-ai-decision';
 
-const decisions = createDecisionMaker({ driver: createTypesafeDriver({ apiKey }) });
+const decisions = createDecisionMaker({ provider: createTypesafeProvider({ apiKey }) });
 ```
 
-The `typesafe` backend name — including the implicit default — still works for one release through a
-deprecated dynamic import, so it now **requires `@gobing-ai/ts-ai-decision` to be installed**:
+This package still supplies one thing the decision plane needs: the coding-agent seam. The
+`llm-agent` provider samples any installed agent through `AiRunner`/`AgentDetector`, and
+`AgentDetector` remains the detection source for `rule-engine`. See the
+[ai-decision README](../ai-decision/README.md) for the contract, the eight built-ins, the registry
+and the hub.
 
-- missing key → `DecisionConfigError` `TYPESAFE_API_KEY` (unchanged, and checked before the import);
-- package not installed → `DecisionConfigError` `TYPESAFE_BACKEND` naming the `bun add` command.
-
-The bridge is removed in the next minor. `resolveApiKey` stays exported here and is what both the
-bridge and the `ts-ai-decision` registry use, so `TYPESAFE_API_KEY` precedence is unchanged.
-
-### Batch `ask` — many questions, one request
+### Batch `ask` — many questions, one request (reference)
 
 All questions in one `ask` call share the state and cost a single backend request:
 
 ```ts
-import { createDecisionMaker, q } from '@gobing-ai/ts-ai-runner';
+import { createDecisionMaker, q } from '@gobing-ai/ts-ai-decision';
 
-const decisions = createDecisionMaker(); // reads TYPESAFE_API_KEY from the environment
+const decisions = createDecisionMaker({ provider: createTypesafeProvider({ apiKey }) });
 const state = { ticket: 'T-1042', body: 'Users cannot reset their passwords.' };
 
 const answers = await decisions.ask({
@@ -824,8 +810,7 @@ else from the process environment. A missing key throws `DecisionConfigError` be
 
 ```ts
 const key = 'sk-…'; // from your secret store
-const explicit = createDecisionMaker({ apiKey: key }); // explicit key wins
-const sandboxed = createDecisionMaker({ env: { TYPESAFE_API_KEY: key } }); // injected record — the host owns the environment
+const sandboxed = new DecisionMakerRegistry({ builtins: { env: { TYPESAFE_API_KEY: key } } }); // injected record — the host owns the environment
 ```
 
 Other options: `model`, `baseURL`, `timeoutMs`, `maxRetries`, and an injected `fetch` for tests. When
@@ -857,80 +842,14 @@ Applications own decision policy and evidence selection. For example, Spur can a
 `HitlResponder` to use DecisionMaker while retaining its own HITL actions and fallback behavior;
 the workflow engine itself has no dependency on ai-runner.
 
-### Shared validators for external drivers
+### Validators, the sampled-driver core and custom providers
 
-Out-of-tree drivers reuse the same two validators instead of reimplementing neutral validation.
-Both are named exports of the main barrel:
-
-| Export | Signature | Purpose |
-| ------ | --------- | ------- |
-| `validateQuestions` | `(questions: unknown) => asserts questions is Record<string, Question>` | Rejects a malformed question map before any transport. |
-| `validateAnswers` | `(questions: Record<string, Question>, answers: unknown) => void` | Verifies answer names/kinds, label and level keys, bounded probabilities/confidence, normalized mass (tolerance `1e-6`) and rubric bounds. |
-
-The facade already runs both around every `ask`, so a driver that also calls them reports matching
-errors from its own boundary. Driver-local concerns the neutral validators do not cover (provider
-question/option counts, JSON-serializability of `state`, provider response caps) stay in the
-driver — see [`@gobing-ai/ts-decision-clef`](../decision-clef/README.md) for a worked example.
-
-### Sampled-driver core
-
-Every backend that answers by drawing k samples from a model shares one
-engine-agnostic core in this package (`src/decision/sampled-driver.ts`). It
-imports nothing — no SDK, no workspace package, no platform API — so a driver
-package outside `ts-ai-runner` can build on it without a cycle. A backend
-supplies only the per-ask session hook; rendering, enum enforcement, parsing
-and frequency estimation come from the core.
-
-```ts
-import { createSampledDriver, extractJsonAnswer } from '@gobing-ai/ts-ai-runner';
-
-const driver = createSampledDriver({
-    name: 'my-backend',
-    samples: 5, // k draws per ask; collapsed to 1 when deterministic
-    concurrency: 1, // max draws in flight
-    sampleLabel: 'my-backend', // prefix in enum-violation messages
-    async open({ instructions, prompt, questions }) {
-        const scratch = await openScratchDir();
-        return {
-            sample: async () => extractJsonAnswer(await runModel(instructions, prompt, scratch)),
-            close: () => removeScratchDir(scratch),
-        };
-    },
-});
-```
-
-`ask` validates the map (nonempty, at least two options per question) **before**
-calling `open`, draws k samples at most `concurrency` at a time, enum-checks
-every sample against `declaredOptions`, and always runs `close` — then reduces
-the draws to empirical frequencies (ADR-030). The exported helpers are
-`DECISION_INSTRUCTIONS`, `buildPrompt`, `buildEnumSchema`, `declaredOptions`,
-`formatDesc`, `requireEnumValue`, `extractJsonAnswer`, `entropyConfidence`,
-`estimateChoice`, `estimateScore` and `estimateNoul`.
-
-### Adding a backend driver
-
-Additional backend drivers are the intended extension point. A driver implements only `ask` —
-question building, the single-question sugar, and answer typing all come from the facade:
-
-```ts
-import type { Answer, DecisionDriver } from '@gobing-ai/ts-ai-runner';
-
-const myDriver: DecisionDriver = {
-    name: 'my-backend',
-    async ask() {
-        const answers: Record<string, Answer> = {};
-        // Call your backend; return one answer per key in the question map.
-        return answers;
-    },
-};
-
-const custom = createDecisionMaker({ driver: myDriver }); // no TYPESAFE_API_KEY required
-```
-
-A driver that owns something outside the JS heap — a warm worker process, a socket, a pool — also
-implements the optional `dispose(): void` hook, and `createDecisionMaker` forwards it as
-`maker.dispose()`. It is never run against a backend that was not already resolved, and it must be
-safe to call more than once; the maker is not usable afterwards.
+They all live in `@gobing-ai/ts-ai-decision` now: `validateQuestions`/`validateAnswers`, the
+sampler core (`createSampledDriver`, `buildEnumSchema`, `extractJsonAnswer`, the estimators) and the
+provider extension point. A custom provider is `DecisionProvider` from
+`@gobing-ai/ts-ai-decision` passed as `createDecisionMaker({ provider })`; the optional
+`askWithMeta`/`dispose` seams are documented in the
+[ai-decision README](../ai-decision/README.md#adding-a-decision-backend).
 
 ## Boundary Notes
 

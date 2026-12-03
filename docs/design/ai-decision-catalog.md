@@ -1,6 +1,6 @@
 # AI decision catalog and hub (`ts-ai-decision`)
 
-Declarative layer over the `DecisionMaker` surface in `@gobing-ai/ts-ai-runner`
+Declarative layer over the `DecisionMaker`/`DecisionProvider` contract in `@gobing-ai/ts-ai-decision` (ADR-043)
 ([decision-maker.md](decision-maker.md)). A YAML **catalog** declares named, static decision points
 whose shape follows TypeSafe AI's Jev question spec (`type` / `instructions` / `criteria`); a
 **`DecisionHub`** loads catalogs and serves `decide(id, input)` with a fallback-guaranteed answer.
@@ -15,20 +15,18 @@ Feature: [N](../features/N_declarative-ai-decision-catalog-and-hub-in-ts-ai-deci
 | Item | Value |
 |------|-------|
 | Name / source | `@gobing-ai/ts-ai-decision` / `packages/ai-decision` |
-| Dependencies (`workspace:*`) | `ts-ai-runner` (neutral surface, `createDecisionMaker`, `resolveApiKey`), `ts-decision-fm` (`fm-local`), `ts-runtime` |
-| Optional dependencies | `ts-laya-mlx` (`laya-local`). `"os": ["darwin"]` on that package, so non-macOS installs omit it (ADR-041) |
+| Dependencies (`workspace:*`) | `ts-ai-runner` (coding-agent seam for `llm-agent`), `ts-infra` (hosted REST providers), `ts-runtime`, `@typesafe-ai/sdk` (pinned), `zod` |
+| Optional dependencies | none — `laya-local` takes a caller-loaded laya-ts agent (ADR-044) |
 | Other dependencies | `zod`, `@typesafe-ai/sdk` 0.7.0 (the `typesafe` driver; ADR-039 keeps it inside this package) |
 | Shipped files | `dist`, `src`, `schemas/decision-catalog.schema.json`, `README.md` |
 | Exports | `.`, `./schemas/*` and `./package.json`. ts-runtime resolves a `$schema` package specifier through `<pkg>/package.json`, which Bun allows without an export but Node's `require.resolve` rejects (`ERR_PACKAGE_PATH_NOT_EXPORTED`). `./schemas/*` lets editors and other standard resolvers reach the schema directly. rule-engine got the same two exports. |
 
-The bundled makers are registered by default under their `ts-ai-runner` backend names
+The bundled makers are registered by default under their `BUILTIN_MAKER_NAMES` names
 (§ Maker registry). The registry builds `fm-local` from its direct dependency `createFmDriver`.
 It builds `laya-local` by dynamically importing `createLayaDriver` from the optional dependency
-`ts-laya-mlx` (`resolveBundledLayaDriver`). Both are passed as `createDecisionMaker({ driver })`.
-The hub therefore does not rely on `ts-ai-runner`'s optional runtime import of those packages.
+a caller-loaded laya-ts agent (`createLayaProvider`). Each is passed as `createDecisionMaker({ provider })`.
 The edge is ai-decision → driver → ai-runner, which ADR-028 allows. Importing `ts-ai-decision`
-does not load `ts-laya-mlx`. A missing module throws `DecisionConfigError` with variable
-`LAYA_BACKEND`. Driver modules spawn nothing at import time; platform checks run at driver
+loads no MLX package. A missing agent throws `DecisionConfigError` with variable `agent`. Driver modules spawn nothing at import time; platform checks run at driver
 construction. A missing module or a construction failure becomes a `no-backend` fallback.
 
 Catalog files are **YAML only** (`.yaml` / `.yml`), so authors can comment decisions. The loader
@@ -293,7 +291,7 @@ const r2 = await hub.decide('category', { instructions: ticketText }, { maker: '
 - **Built-ins:**
   - `typesafe` → `createDecisionMaker({ backend: 'typesafe', ...makerOptions })`
   - `fm-local` → `createDecisionMaker({ driver: createFmDriver(driverOptions['fm-local'] ?? {}), ...makerOptions })`
-  - `laya-local` → `createDecisionMaker({ driver: await resolveBundledLayaDriver(driverOptions['laya-local']), ...makerOptions })`. `LayaLocalDriverOptions` carries the `LayaDriverOptions` fields (`client` and `nativeLoader` are `unknown`, so the declaration does not import `ts-laya-mlx`). Import failure: `DecisionConfigError`, variable `LAYA_BACKEND`.
+  - `laya-local` → `createDecisionMaker({ provider: createLayaProvider(providerOptions['laya-local']) })`. The caller loads the laya-ts agent; a missing one is `DecisionConfigError`, variable `agent`.
 - **Laziness:** a factory runs on the first `resolve` and its maker is memoised. A failed factory is
   not memoised, so a later call retries. Registering never builds anything.
 - **Sharing:** one registry can back several hubs. The registry is generic and does not depend on
@@ -322,7 +320,7 @@ const r2 = await hub.decide('category', { instructions: ticketText }, { maker: '
    Below the effective `minConfidence` (decision, then `defaults`, then 0.7), return the fallback
    with `low-confidence`.
 7. The hub validates the returned answers against the rendered request with the shared
-   `validateAnswers` validator from `ts-ai-runner` — for every resolved maker, a directly registered
+   `validateAnswers` validator from `./contract/validation` — for every resolved maker, a directly registered
    one included — before the confidence gate. Errors from steps 4–5 and a malformed answer resolve to
    the fallback:
    - `DecisionConfigError` → `no-backend`
@@ -382,7 +380,7 @@ interface DecisionDescriptor {                        // existing fields unchang
 
 Frozen names: `MakerRef`, `DecisionErrorInfo`, `DecisionAttempt`, `ShadowOutcome`, result fields `error`,
 `attempts`, `shadow`, descriptor fields `makers`, `shadow`, catalog key `shadow`, option `shadow`.
-(`DecisionErrorInfo`, not `DecisionError`, which is the `ts-ai-runner` error base class.)
+(`DecisionErrorInfo`, not `DecisionError`, the contract error base class.)
 
 ### Algorithm (replaces `decide` steps 4–7)
 

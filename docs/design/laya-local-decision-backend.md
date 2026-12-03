@@ -1,4 +1,10 @@
+---
+status: superseded
+---
+
 # Laya local decision backend
+
+> **Superseded (ADR-044, 2026-12-02):** this document describes a retired package. The live surface is [ai-decision-consolidation.md](ai-decision-consolidation.md).
 
 Concrete surface of `@gobing-ai/ts-laya-mlx` (source `packages/laya-mlx`) — the local
 `DecisionDriver` for the neutral decision contract owned by `@gobing-ai/ts-ai-runner` — plus the

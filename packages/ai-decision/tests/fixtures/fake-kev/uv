@@ -1,0 +1,35 @@
+#!/usr/bin/env bun
+/**
+ * Stub `uv` for the CI-safe Kev E2E: ignores the uv argv, answers `GET /v1/models` on the `--port`
+ * argument, then floods stdout so the drain path is exercised, and exits on SIGTERM.
+ *
+ * Readiness is served BEFORE the flood: a chatty server must never be able to delay its own
+ * readiness, and a full pipe under a loaded test runner would otherwise stall this process.
+ */
+const portIndex = Bun.argv.indexOf('--port');
+const port = portIndex >= 0 ? Number(Bun.argv[portIndex + 1]) : 8008;
+
+const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port,
+    fetch(request) {
+        const url = new URL(request.url);
+        if (url.pathname === '/v1/models') return Response.json({ data: [{ id: 'kev-latest' }] });
+        return new Response('not found', { status: 404 });
+    },
+});
+
+// ~1 MB, chunked with backpressure so a slow reader throttles us instead of blocking forever.
+const line = `${'x'.repeat(120)}\n`;
+const chunk = line.repeat(20);
+let written = 0;
+while (written < 9000) {
+    const ok = process.stdout.write(chunk);
+    written += 20;
+    if (!ok) await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
+process.on('SIGTERM', () => {
+    void server.stop(true);
+    process.exit(0);
+});

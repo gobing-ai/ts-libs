@@ -3,10 +3,10 @@ name: Architecture
 doc: 03_ARCHITECTURE
 owns: HOW — module boundaries, data flow, runtime model, invariants, rationale-in-depth
 authority: derived
-version: 1.10.0
+version: 1.11.0
 derived_from: [00_ADR, 01_PRD]
 owner: Robin Min
-updated_at: 2026-10-21
+updated_at: 2026-12-02
 read_before: cross-package, seam, or schema work
 edit_rules: 99 §6.4
 sync: [T1]
@@ -14,89 +14,56 @@ sync: [T1]
 
 # Architecture
 
-## decision-clef (built 2026-10-09 — ADR-037)
+## Decision plane (built 2026-12-02 — ADR-043/ADR-044/ADR-045)
 
-`@gobing-ai/ts-decision-clef` implements `DecisionDriver.ask` through the
-portable `APIClient.rawRequest` seam. The caller provides account/token and
-injects the driver into DecisionMaker; a custom registry factory is optional.
-The driver validates neutral questions plus provider limits, serializes one
-batch request, selects a matching Workers AI route/body model, unwraps the
-Cloudflare REST envelope, maps typed answers and validates their correspondence.
-The factory makes no request and reads no process environment.
+`ts-ai-decision` owns the whole decision plane: the neutral contract, every embedded provider, the
+maker registry and the catalog hub. `ts-ai-runner` no longer exports a decision symbol.
 
-Runtime dependencies are `ts-ai-runner` for the contract, errors and shared
-validators, and `ts-infra` for HTTP. Source-resolution paths include their
-transitive source closure per ADR-004/ADR-012. Existing backend selectors and
-registry built-ins do not change. Boundary rules prohibit reverse ai-runner
-imports and Clef imports of the higher catalog layer.
+- **Contract.** `packages/ai-decision/src/contract/` holds the neutral types, the error taxonomy,
+  question/answer validators and the pure sampled-driver core (prompt rendering, enum options, answer
+  parsing, ADR-030 frequency estimation). `DecisionProvider` is the one seam (`ask`, optional
+  `askWithMeta`/`dispose`); `DecisionDriver` is its deprecated alias. `createDecisionMaker({ provider })`
+  builds the facade, and supplying neither `provider` nor the deprecated `driver` is a caller error.
+- **Providers.** `packages/ai-decision/src/providers/` holds eight providers behind that seam:
+  `typesafe` (vendor SDK, the only SDK import in the workspace), `kev-local` (the TypeSafe recipe
+  against a caller-run Kev server), `llm-agent` (samples any installed coding agent through
+  `ts-ai-runner`), `fm-local` (Apple `fm` over one-shot processes), `laya-local` (a structural port
+  over a caller-loaded laya-ts agent), and the hosted `clef`, `gemini`, `openai` REST providers over
+  `ts-infra`'s `APIClient`.
+- **Registry.** `DecisionMakerRegistry` pre-registers those eight names in `BUILTIN_MAKER_NAMES` order
+  as lazy factories with a typed `providerOptions` bag plus an injectable env (`providerOptions` wins,
+  then the documented env variable). No factory runs — and no env is read — before the first `resolve`.
+- **Hub.** `DecisionHub` serves declarative catalogs unchanged: ordered maker chains, shadow asks,
+  fallback classification (`no-backend` for a construction failure or a `DecisionConnectionError`,
+  `timeout`, else `error`), and always a declared fallback rather than a rejection.
 
-**Request shape.** One `POST` to `/accounts/<accountId>/ai/run/@cf/cloudflare/<model>`
-with `Authorization: Bearer` and a `{ model, state, questions }` body. `clef-flash`
-is the default; the factory model is overridden per call by `ask({ model })`. Only
-the two short selectors are accepted. Prompt-less questions fall back to the
-question ID as the hosted `instructions` field. Manual redirects and an 8 MiB
-response cap are per request, the timeout on the client; there is no retry loop.
+Runtime dependencies are `ts-ai-runner` (only `providers/llm-agent.ts` and `providers/fm`'s executor
+seam), `ts-infra` (hosted REST), `ts-runtime` (env, paths, process executor), the pinned TypeSafe SDK
+and `zod`. Shapes: [consolidation](design/ai-decision-consolidation.md); surfaces:
+[ai-decision README](../packages/ai-decision/README.md).
 
-**Strict JSON gate.** `state` and the mapped body are walked before
-`JSON.stringify`: only nulls, strings, booleans, finite numbers, dense index-only
-arrays and plain/null-prototype objects of enumerable data properties pass.
-Cycles, `undefined`, function or symbol values, `BigInt`, sparse or
-property-decorated arrays, accessors, hidden or symbol own keys, non-finite
-numbers and non-plain object instances raise `DecisionRequestError` before any
-transport — `JSON.stringify` alone would lose or coerce them. The request cap is
-measured in UTF-8 bytes.
+Invariants (enforced by `.spur/rules/typescript/decision-boundaries.yaml`):
 
-**Probability model.** Provider probabilities and `confidence` are preserved
-verbatim; score stays an expected fractional value and `noul` carries a bare
-probability with no synthetic confidence. Nothing argmaxes, rounds or resamples.
-
-**Error mapping.** Configuration, request, auth, rate-limit (with a parsed
-`Retry-After` hint), timeout (APIClient `APIError` with status 0), connection and
-backend failures use the existing `DecisionError` classes. Public messages carry
-the status and a generic category only — never the token, the serialized state,
-request identifiers, upstream answer names or the raw upstream body. `Retry-After`
-parses to nonnegative milliseconds, or to nothing when absent, unparseable or
-beyond finite milliseconds.
-
-**Invariants** (checkable):
-
-- No file under `packages/ai-runner/src/**` imports `@gobing-ai/ts-decision-clef`, and the
-  `ts-ai-runner` manifest lists it in no dependency field.
-- No file under `packages/decision-clef/src/**` imports `@gobing-ai/ts-ai-decision`.
-- The factory performs no I/O: construction validates options and builds one `APIClient`.
-- Exactly one HTTP request per `ask`; the endpoint model and the body model always match.
-- A `noul` answer carries a bare probability and no `confidence`.
-- Errors never embed the API token, the serialized state, request identifiers or upstream response text.
-- Tests are offline: `fetch` is injected into the real `APIClient`, so timeout, redirect
-  and body-cap behavior is exercised rather than mocked away.
-
-Local inference and multimodal input extensions are outside this implementation. Public shapes:
-[Clef backend](design/decision-clef-backend.md).
-
-## Decision consolidation (accepted design — ADR-043/ADR-044/ADR-045; not yet built)
-
-Feature O4 moves the neutral decision contract out of `ts-ai-runner` and folds every backend into
-`ts-ai-decision` as an embedded `DecisionProvider`. The dependency edge stays one-way
-(`ts-ai-decision` → `ts-ai-runner`, used only by `llm-agent`), the hub remains the single
-orchestration core, and the five per-backend packages below are retired on build. `laya-local` becomes a
-structural port over a caller-loaded laya-ts predictor (no MLX bridge), and `kev-local` reuses the
-TypeSafe wire against a caller-run Kev server; an opt-in `startKevServer`/`autoStart` can own that server (ADR-046, planned, [lifecycle](design/kev-server-lifecycle.md)). Shapes: [consolidation](design/ai-decision-consolidation.md).
+- No file outside `packages/ai-decision/src/providers/**` imports `@typesafe-ai/sdk`.
+- `packages/ai-decision/src/contract/**` imports no provider, hub or registry module.
+- No file under `packages/ai-runner/src/**` imports `@gobing-ai/ts-ai-decision`.
+- `packages/ai-decision/src/providers/fm/**` uses `ts-runtime`'s `ProcessExecutor`, never a raw spawn.
+- The agent provider never runs an agent in the caller's working directory: every sample's `cwd` is a
+  per-ask scratch directory removed when the ask settles.
+- Every probability a sampled provider returns is a sample frequency over declared options; no provider
+  asks the model for its own confidence.
 
 ## ai-decision (built 2026-10-03 — ADR-033)
 
-`@gobing-ai/ts-ai-decision` turns the `ts-ai-runner` `DecisionMaker` into declarative, static
-decision catalogs served by an in-process `DecisionHub` (`load`/`list`/`describe`/`decide`), with
-makers picked by name from a `DecisionMakerRegistry` (built-ins plus consumer registrations). Surface
-shapes: `docs/design/ai-decision-catalog.md`.
+`@gobing-ai/ts-ai-decision` serves declarative, static decision catalogs through an in-process
+`DecisionHub` (`load`/`list`/`describe`/`decide`), with makers picked by name from a
+`DecisionMakerRegistry` (eight built-ins plus consumer registrations). Since ADR-043 it also owns the
+contract and every provider (see [Decision plane](#decision-plane-built-2026-12-02--adr-043adr-044adr-045)).
+Surface shapes: `docs/design/ai-decision-catalog.md`; package surfaces:
+[ai-decision README](../packages/ai-decision/README.md).
 
-Dependencies run one way: `ts-ai-decision` → `ts-ai-runner` (neutral decision surface,
-`createDecisionMaker`, `resolveApiKey`), → `ts-decision-fm` (hard dependency) and `ts-laya-mlx`
-(optional, `"os": ["darwin"]`, loaded with a dynamic import on the first `laya-local` resolve —
-ADR-041), injected as `createDecisionMaker({ driver })`, and → `ts-runtime`
-(`parseStructuredConfig`, `FileSystem`). Since ADR-039 it also holds driver code of its own — the
-TypeSafe driver (`@typesafe-ai/sdk`, the only package allowed to import it) and the agent-backed
-`llm-agent` driver — and still imports no platform API outside the sanctioned seams. Catalogs are YAML only, follow the Jev
-question shape (`type` / `instructions` / `criteria`), and template with `${params.<name>}`.
+Catalogs are YAML only, follow the Jev question shape (`type` / `instructions` / `criteria`), and
+template with `${params.<name>}`.
 
 Invariants:
 
@@ -120,39 +87,14 @@ Invariants:
   reported as `result.shadow`, never served and never able to reject `decide` (ADR-040).
 - Registry factories run lazily and are memoised on success, so `list`/`describe` never touch a
   backend, and makers a chain or shadow never reached stay unbuilt.
-- `packages/ai-decision/src` does not statically import `@gobing-ai/ts-laya-mlx`. The only load is
-  the dynamic import inside `resolveBundledLayaDriver`. A missing module throws `DecisionConfigError`
-  with variable `LAYA_BACKEND` and does not reject `decide`.
-
-## Decision backends (built 2026-10-19 — ADR-038/ADR-039)
-
-Feature O1 reshapes the decision packages so `ts-ai-runner` holds only the provider-neutral contract
-and every concrete backend sits outside it. Shapes: `docs/design/llm-agent-decision-backend.md`.
-
-- `ts-ai-runner/src/decision` = types, errors, validators, `createDecisionMaker`, and the pure
-  sampled-driver core (prompt rendering, enum options, answer parsing, ADR-030 frequency estimation).
-  It imports no SDK and no workspace package.
-- `ts-decision-fm` is an fm sampler over the core; `ts-ai-decision` holds the TypeSafe driver and the
-  agent-backed `llm-agent` driver beside the catalog hub; `ts-laya-mlx`, `ts-decision-clef`,
-  `ts-decision-gemini` (ADR-042), and `ts-decision-openai` (ADR-042) are standalone consumer-injected
-  drivers.
-
-Invariants (enforced by `.spur/rules/typescript/decision-boundaries.yaml`):
-
-- No file outside `packages/ai-decision/src` imports `@typesafe-ai/sdk`; only
-  `packages/ai-decision/src/typesafe-driver.ts` may (`no-typesafe-sdk-import-outside-ai-decision`).
-- `packages/ai-runner/src/decision/sampled-driver.ts` imports nothing outside `./types` and `./errors`.
-- No driver package (`decision-fm`, `decision-clef`, `decision-gemini`, `decision-openai`, `laya-mlx`) imports `@gobing-ai/ts-ai-decision`.
-- The agent driver never runs an agent in the caller's working directory: every sample's `cwd` is a
-  per-ask scratch directory removed when the ask settles.
-- Every probability a sampled driver returns is a sample frequency over declared options; no driver
-  asks the model for its own confidence.
+- A built-in whose credential is missing from both `providerOptions` and the injected env throws a
+  `DecisionConfigError` from its factory, which `decide` reports as `reason: 'no-backend'`.
 
 ## ai-runner
 
 `@gobing-ai/ts-ai-runner` owns coding-agent shims, installation and health detection, prompt execution,
-message storage, and team orchestration over `ts-runtime` process abstractions. Its batch-first
-`DecisionMaker` validates question/answer correspondence for both TypeSafe and injected drivers.
+message storage, and team orchestration over ``ts-runtime`` process abstractions. It exports no decision
+symbol since ADR-043; the decision plane lives in `ts-ai-decision`.
 
 ## db
 
@@ -277,98 +219,6 @@ the bootstrap never closes them. `stop()` is idempotent.
 | Teardown reason typed as `string` on core         | Plugin core stays runtime-neutral; `ApplicationStopReason` assignable     |
 | Caller-injected DB not closed by bootstrap        | One rule: close what you create, never close what you were handed         |
 | `loadAll` fail-fast, start/stop/unload fail-soft  | Load is precondition validation (must abort); start/stop is best-effort   |
-## laya-mlx (ADR-027/ADR-028)
-
-`@gobing-ai/ts-laya-mlx` is the local backend for the neutral decision surface: it answers
-`choice` / `score` / `noul` questions on-device from the open-weight Laya multilingual checkpoint,
-behind the same `DecisionDriver` seam that `ts-ai-runner` already exposes. It exists so a decision
-costs no network round-trip and no API key, and so the seam introduced with the TypeSafe driver
-carries a second, independently written backend.
-
-**Dependency direction.** One edge only: `ts-laya-mlx` → `ts-ai-runner` (for the neutral types and
-the error taxonomy). `ts-ai-runner` declares no dependency on `ts-laya-mlx` and imports nothing from
-it at module scope; its named-backend selector resolves the local driver when a decision is first
-asked (ADR-028). A boundary rule makes the invariant mechanically checkable.
-
-**Execution model.** A long-lived worker process runs the vendored `laya-mlx` Python runtime,
-which loads the checkpoint once and then answers batches over JSON lines on stdin/stdout. The
-TypeScript side owns the protocol, the process lifecycle, and the translation to neutral answers;
-it owns no numeric code. `ts-runtime`'s `ProcessExecutor.runStreaming()` is the only process seam
-used, so the platform-API ownership rule (ADR-011/ADR-014) holds unchanged. Genuine MLX executes
-the model, which is what keeps the package name honest. The same bridge shape is what any future
-CLI-backed backend would reuse.
-
-**Pipeline.** A `DecisionDriver.ask` call becomes one worker request carrying the state and the
-question map in the shape the runtime already accepts. The worker tokenizes, builds the marked
-sequence (state, then rendered options, one marker per option), collates the padded batch, runs the
-model, divides per-question logits by the calibration temperature for that question type and option
-count, softmaxes, and returns its own answer JSON. The TypeScript side maps that onto the neutral
-answer shape — including dropping the `noul` confidence the reference computes but the neutral
-contract deliberately does not carry — and translates failures into the decision error taxonomy.
-
-**Model artifacts.** Resolution and caching are delegated to the worker's snapshot download, driven
-by driver options: a default model id, an explicit local-path override that suppresses any fetch,
-and a cache directory. Weights are never bundled into the tarball, which carries only the
-Apache-2.0 licence and the upstream NOTICE.
-
-**Invariants** (checkable):
-
-- No file under `packages/ai-runner/src/**` imports `@gobing-ai/ts-laya-mlx`, and the `ts-ai-runner`
-  manifest lists it in no dependency field.
-- Process spawning inside `packages/laya-mlx/src/**` goes through `ts-runtime`'s `ProcessExecutor`;
-  the package imports no `node:child_process` and calls no `Bun.spawn` directly.
-- `packages/laya-mlx` produces neutral answer values only; a `noul` answer carries a bare
-  yes-probability and no `confidence` field, matching the hosted driver.
-- The published tarball contains no `.safetensors` or other weight artifact.
-- Answers agree with the checkpoint's shipped 63-question validation fixture; the fixture, not a
-  hand-written expectation, is the correctness reference.
-- A missing interpreter, a missing runtime package, or an unsupported platform surfaces as a
-  configuration error at construction — never as a raw spawn failure at ask time.
-
-## decision-fm (built 2026-09-23 — ADR-029/ADR-030/ADR-031)
-
-`@gobing-ai/ts-decision-fm` is the third backend for the neutral decision surface. It answers
-`choice` / `score` / `noul` questions with Apple's on-device Foundation Model through the `fm`
-command-line tool that ships with macOS 27, behind the same `DecisionDriver` seam as the TypeSafe
-and Laya drivers. It exists so a decision costs no install, no key and no network on any macOS 27
-Apple Silicon host.
-
-**Dependency direction.** As for laya-mlx: `ts-decision-fm` → `ts-ai-runner` and `ts-runtime` only.
-`ts-ai-runner` names the backend `fm-local` and resolves it by dynamic import when a decision is
-first asked (ADR-028).
-
-**Execution model.** No worker and no server. Each sample is one short-lived `fm respond --schema`
-process run through `ts-runtime`'s `ProcessExecutor`. The driver renders the state and question map
-into one prompt, and generates one object schema whose properties are the question keys, each
-constrained to that question's labels, levels or yes/no. So one process answers the whole map for
-one sample. Guided generation makes stdout schema-conformant JSON; the driver still validates it.
-
-**Probability model.** `fm` exposes no log-probabilities, so the driver draws k samples, sequentially
-by default, and counts outcomes (ADR-030). Probabilities are label frequencies, and `confidence` is
-normalized entropy over that empirical distribution. Latency is linear in k.
-
-**Guards.** Before sampling, `fm count-tokens` checks the rendered prompt against a token budget
-below the model's ~8K context. The host platform and `fm available --model system` are checked once
-per driver. Guardrail refusals, context overflow, model unavailability and schema mismatches become
-decision errors, never answers.
-
-**`fm` as an agent.** Separately, `ts-ai-runner` gains an `fm` shim marked text-only and left out
-of automatic selection (ADR-031). The shim and the driver share no code: the shim builds argv for
-the generic runner, and the driver owns its own decision prompt and schema.
-
-**Invariants** (checkable):
-
-- No file under `packages/ai-runner/src/**` imports `@gobing-ai/ts-decision-fm`, and the
-  `ts-ai-runner` manifest lists it in no dependency field.
-- Process spawning inside `packages/decision-fm/src/**` goes through `ProcessExecutor`; no
-  `node:child_process`, `Bun.spawn` or `process.env` access.
-- No prompt or schema the driver emits requests a confidence, probability or certainty field from
-  the model.
-- Every generated object schema carries `x-order` listing all of its properties.
-- A `noul` answer carries a bare probability and no `confidence`.
-- Tests run green on Linux with no `fm`; live-model tests run only when the host passes the
-  capability check.
-
 ## llm-jsonl-importer
 
 `@gobing-ai/ts-llm-jsonl-importer` provides source-neutral JSONL ingestion, mapping, redaction, hashing,

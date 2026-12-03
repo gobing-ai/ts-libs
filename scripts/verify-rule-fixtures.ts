@@ -63,11 +63,11 @@ const CHANGELOG_FIXTURE_FILE = 'CHANGELOG.md';
  * package.json, which cannot be duplicated into a fixture without a second source of truth.
  */
 const DECISION_BOUNDARY_RULES: Readonly<Record<string, string>> = {
-    'ai-runner': 'no-clef-driver-import-in-ai-runner',
-    'decision-clef': 'no-ai-decision-import-in-decision-clef',
-    // The SDK rule's subject moved to ai-decision in ADR-039; decision-fm is the stand-in package
-    // directory because ai-decision owns the exempt file the rule must NOT fire on.
-    'decision-fm': 'no-typesafe-sdk-import-outside-ai-decision',
+    // Both rules survive ADR-043: ai-runner still must not import the catalog above it, and the
+    // vendor SDK is still confined to ai-decision's providers. rule-engine stands in for the SDK
+    // rule because ai-decision now owns the exempt directory the rule must NOT fire on.
+    'ai-runner': 'no-ai-decision-import-in-ai-runner',
+    'rule-engine': 'no-typesafe-sdk-import-outside-ai-decision',
 };
 
 /** A declared fixture set: the rule file it exercises, its case inventory, and where its cases live. */
@@ -95,7 +95,7 @@ const FIXTURE_SETS: readonly FixtureSetDeclaration[] = [
     {
         set: 'decision-boundaries',
         ruleFile: '.spur/rules/typescript/decision-boundaries.yaml',
-        expected: { fire: 3, pass: 3 },
+        expected: { fire: 2, pass: 2 },
     },
     {
         set: 'verify-confidence',

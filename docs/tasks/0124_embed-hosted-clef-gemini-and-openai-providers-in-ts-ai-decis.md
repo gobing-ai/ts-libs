@@ -1,10 +1,10 @@
 ---
 schema_version: 1
 name: Embed hosted Clef, Gemini and OpenAI providers in ts-ai-decision
-status: todo
+status: done
 template: feature-impl
 created_at: 2026-12-02T19:56:58.316Z
-updated_at: "2026-12-02T20:30:17.357Z"
+updated_at: "2026-12-02T23:25:18.069Z"
 feature_id: O4
 priority: P1
 tags:
@@ -15,6 +15,8 @@ tags:
 
 dependencies: ["0123"]
 estimate_hours: 6
+done_forced: "false"
+done_reason: unforced close
 ---
 
 ## 0124. Embed hosted Clef, Gemini and OpenAI providers in ts-ai-decision
@@ -42,23 +44,23 @@ Rubric: E5 D1 L1 C1 R1 = 9 → decompose (distinct review: three vendor wires, i
 
 ### Requirements
 
-- [ ] R1. git mv `packages/decision-clef/src/driver.ts` → `packages/ai-decision/src/providers/clef.ts`, exporting `createClefProvider`, `ClefProviderOptions` and `ClefModel`.
+- [x] R1. git mv `packages/decision-clef/src/driver.ts` → `packages/ai-decision/src/providers/clef.ts`, exporting `createClefProvider`, `ClefProviderOptions` and `ClefModel`.
   - `ClefModel = (typeof CLEF_MODELS)[number]` with `CLEF_MODELS = ['clef', 'clef-flash', 'clef-omni'] as const`.
   - The default stays `clef-flash`.
   - Both the construction-time and the per-call checks use `CLEF_MODELS`. Any other value → `DecisionConfigError(…, 'model')` before a request.
-- [ ] R2. Add a source comment on `CLEF_MODELS` citing https://developers.cloudflare.com/workers-ai/models/clef-omni/ for the `@cf/cloudflare/clef-omni` id.
-- [ ] R3. git mv the gemini/openai drivers → `providers/gemini.ts` (`createGeminiProvider`, `GeminiProviderOptions`, `GeminiDecisionModel`; POST `/v1beta/decisions`, default `gemini-decision-1`) and `providers/openai.ts` (`createOpenAIProvider`, `OpenAIProviderOptions`, `OpenAIDecisionModel`; POST `/v1/decisions`, default `gpt-6-luna`). Wire bodies are unchanged.
-- [ ] R4. ts-ai-decision declares `@gobing-ai/ts-infra: workspace:*` (+ tsconfig paths) and no `@google/genai` or `openai` dependency.
-- [ ] R5. 401/403 → `DecisionAuthError`, 429 → `DecisionRateLimitError`, timeout → `DecisionTimeoutError`, malformed JSON / wrong shape → `DecisionBackendError`. Messages stay capped as in the source drivers and never contain the api key/token.
-- [ ] R6. Move the three packages' `driver.test.ts` → `tests/providers/{clef,gemini,openai}.test.ts` and `registry.test.ts` → `tests/providers/{clef,gemini,openai}-hub.test.ts`, with imports made local.
-- [ ] R7. Delete `packages/decision-{clef,gemini,openai}`: directories, root/package tsconfig paths and bun.lock entries (via `bun install`). Delete the six clef/gemini/openai rules in `decision-boundaries.yaml` with their fixtures and hash entries.
-- [ ] R8. Export the three factories, their options types and their model types from the main barrel.
+- [x] R2. Add a source comment on `CLEF_MODELS` citing https://developers.cloudflare.com/workers-ai/models/clef-omni/ for the `@cf/cloudflare/clef-omni` id.
+- [x] R3. git mv the gemini/openai drivers → `providers/gemini.ts` (`createGeminiProvider`, `GeminiProviderOptions`, `GeminiDecisionModel`; POST `/v1beta/decisions`, default `gemini-decision-1`) and `providers/openai.ts` (`createOpenAIProvider`, `OpenAIProviderOptions`, `OpenAIDecisionModel`; POST `/v1/decisions`, default `gpt-6-luna`). Wire bodies are unchanged.
+- [x] R4. ts-ai-decision declares `@gobing-ai/ts-infra: workspace:*` (+ tsconfig paths) and no `@google/genai` or `openai` dependency.
+- [x] R5. 401/403 → `DecisionAuthError`, 429 → `DecisionRateLimitError`, timeout → `DecisionTimeoutError`, malformed JSON / wrong shape → `DecisionBackendError`. Messages stay capped as in the source drivers and never contain the api key/token.
+- [x] R6. Move the three packages' `driver.test.ts` → `tests/providers/{clef,gemini,openai}.test.ts` and `registry.test.ts` → `tests/providers/{clef,gemini,openai}-hub.test.ts`, with imports made local.
+- [x] R7. Delete `packages/decision-{clef,gemini,openai}`: directories, root/package tsconfig paths and bun.lock entries (via `bun install`). Delete the six clef/gemini/openai rules in `decision-boundaries.yaml` with their fixtures and hash entries.
+- [x] R8. Export the three factories, their options types and their model types from the main barrel.
 
 ### Acceptance Criteria
 
-- [ ] AC1 — Hosted Clef provider supports clef, clef-flash and clef-omni
-- [ ] AC2 — Hosted Gemini Decision 1 and GPT-6 Luna providers answer from ts-ai-decision without vendor SDKs
-- [ ] AC3 — Every provider maps credential, rate-limit, timeout and malformed-response failures to the DecisionError taxonomy
+- [x] AC1 — Hosted Clef provider supports clef, clef-flash and clef-omni
+- [x] AC2 — Hosted Gemini Decision 1 and GPT-6 Luna providers answer from ts-ai-decision without vendor SDKs
+- [x] AC3 — Every provider maps credential, rate-limit, timeout and malformed-response failures to the DecisionError taxonomy
 
 ### Q&A
 
@@ -117,18 +119,123 @@ Provider `name` values equal the registry built-in names that 0126 uses. Today t
 
 ### Solution
 
-<!-- Filled during implementation: file:line change map and concise rationale. -->
+The three hosted REST providers now live in `@gobing-ai/ts-ai-decision/src/providers/` and their
+standalone packages are gone. Behaviour is preserved; only the names, the factory names and the
+`clef-omni` selector changed.
+
+| Path | Change |
+| --- | --- |
+| `packages/ai-decision/src/providers/clef.ts` | `git mv` from `packages/decision-clef/src/driver.ts`; `createClefProvider` + `ClefProviderOptions`; contract imports are local (`../contract/*`); one `APIClient` per instance, unchanged. |
+| `packages/ai-decision/src/providers/clef.ts:21-33` | `CLEF_MODELS = ['clef','clef-flash','clef-omni'] as const` with the `@cf/cloudflare/clef-omni` citation and `isClefModel` guard; `ClefModel = (typeof CLEF_MODELS)[number]`; default stays `clef-flash`. |
+| `packages/ai-decision/src/providers/clef.ts:215,245` | Both the construction check and the per-call check read `CLEF_MODELS`, so the three former inline comparisons cannot drift; any other value → `DecisionConfigError(_, 'model')` / `DecisionRequestError` before a request. |
+| `packages/ai-decision/src/providers/gemini.ts` | `git mv` from `decision-gemini`; `createGeminiProvider`, `GeminiProviderOptions`, provider name `'gemini'` (`:270`); wire body, endpoint `/v1beta/decisions` and default `gemini-decision-1` unchanged. |
+| `packages/ai-decision/src/providers/openai.ts` | `git mv` from `decision-openai`; `createOpenAIProvider`, `OpenAIProviderOptions`, provider name `'openai'` (`:264`); endpoint `/v1/decisions`, default `gpt-6-luna` unchanged. |
+| `packages/ai-decision/src/index.ts` | `export *` for the three new provider modules (factories, options, model types). |
+| `packages/ai-decision/package.json` | Adds `@gobing-ai/ts-infra: workspace:*` (ADR-012 closure over `ts-utils`/`ts-runtime`); no `@google/genai`, no `openai`. |
+| `packages/ai-decision/tests/providers/{clef,gemini,openai}.test.ts` | `git mv` from each package's `driver.test.ts`, imports local; one new `clef-omni` routing case; provider-name expectations updated to `gemini`/`openai`. |
+| `packages/ai-decision/tests/providers/{clef,gemini,openai}-hub.test.ts` | `git mv` from each package's `registry.test.ts`, imports local — the hub/registry integration keeps covering each provider through the real registry. |
+| `packages/decision-{clef,gemini,openai}/**` | Deleted (sources, tests, manifests, tsconfigs, LICENSE/NOTICE, README); `bun.lock` no longer resolves them, and no package tsconfig keeps their paths. |
+| `.spur/rules/typescript/decision-boundaries.yaml` | Six rules deleted (the three `no-*-driver-import-in-ai-runner` and the three `no-*-dependency-in-ai-runner-manifest`) — they guarded package names that no longer exist. The fixture set from 0123 is unaffected and still 2 fire / 2 pass. |
+
+**Error taxonomy (R5, unchanged from the sources).** 401/403 → `DecisionAuthError`, 429 →
+`DecisionRateLimitError`, timeout → `DecisionTimeoutError`, malformed JSON / wrong shape →
+`DecisionBackendError`, all with the source drivers' capped messages and no credential in the text —
+the moved suites assert each mapping.
+
+**Breaking, recorded for 0127:** provider names move from `gemini-decision`/`openai-luna` to
+`gemini`/`openai` (observable via `DecisionMaker.driver` and hub attempt records), and the factory
+names move to `createClefProvider`/`createGeminiProvider`/`createOpenAIProvider` with no deprecated
+aliases (these were never ts-ai-decision exports).
+
+**Gate.** `bun run spur-check` clean (564 files formatted, 14 workspace typechecks, 3277 tests, both
+rule presets, 60/60 rule-fixture pairs) and `bun run build` green for all 11 packages.
 
 ### Testing
 
-<!-- Filled during verification: commands run, outcomes, coverage claim or N/A. -->
+**Pipeline verify results**
+
+- Verdict: PASS (from verdict artifact)
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| R1 | MET | `providers/clef.ts:21` `CLEF_MODELS`, `:24` `ClefModel`, `:195` `createClefProvider`, `:31` `ClefProviderOptions`; default `clef-flash`; construction (`:222`) and per-call (`:246`) checks both read the tuple. |
+| R2 | MET | `providers/clef.ts:14-20` cites the Workers AI model page for `@cf/cloudflare/clef-omni`. |
+| R3 | MET | `providers/gemini.ts:208` (`createGeminiProvider`, `/v1beta/decisions`, `gemini-decision-1`), `providers/openai.ts:208` (`createOpenAIProvider`, `/v1/decisions`, `gpt-6-luna`); wire bodies unchanged. |
+| R4 | MET | `packages/ai-decision/package.json` adds `@gobing-ai/ts-infra` (`workspace:*`) and declares no vendor SDK. |
+| R5 | MET | Error mapping unchanged and asserted by `tests/providers/{clef,gemini,openai}.test.ts` (401/403, 429, timeout, malformed/wrong shape). |
+| R6 | MET | Provider and hub suites moved to `tests/providers/{clef,gemini,openai}{,-hub}.test.ts` with local imports; 399 ai-decision tests green. |
+| R7 | MET | `packages/decision-{clef,gemini,openai}/**` deleted, `bun.lock` re-resolved, the six stale rules removed (five remain), fixtures unaffected. |
+| R8 | MET | `packages/ai-decision/src/index.ts:10,22,24` export the three provider modules. |
+
+| Acceptance Criteria | Status | Evidence Type | Evidence |
+|---------------------|--------|---------------|----------|
+| AC1 — Hosted Clef provider supports clef, clef-flash and clef-omni | MET | test | `tests/providers/clef.test.ts` (default, configured and the new `clef-omni` routing case); `providers/clef.ts:21` |
+| AC2 — Hosted Gemini Decision 1 and GPT-6 Luna providers answer from ts-ai-decision without vendor SDKs | MET | test | `bun run spur-check` green; `tests/providers/gemini.test.ts` + `openai.test.ts` over the injected fetch; no SDK dependency in the manifest |
+| AC3 — Every provider maps credential, rate-limit, timeout and malformed-response failures to the DecisionError taxonomy | MET | test | error-mapping cases in `tests/providers/{clef,gemini,openai}.test.ts` |
+- Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review
 
-<!-- Filled during review: P1-P4 findings, residual risk, and final disposition. -->
+Merged review of the 0124 diff (functional traceability + SECUA + architecture depth). Coordinate
+review only: no edits were made from this stage.
+
+#### Functional traceability
+
+| Req | Status | Evidence |
+| --- | --- | --- |
+| R1 | MET | `providers/clef.ts:21` `CLEF_MODELS`, `:24` `ClefModel`, `:195` `createClefProvider`, `:31` `ClefProviderOptions`; default `clef-flash`; construction (`:222`) and per-call (`:246`) checks both read the tuple. |
+| R2 | MET | `providers/clef.ts:14-20` cites the Workers AI model page for `@cf/cloudflare/clef-omni`. |
+| R3 | MET | `providers/gemini.ts:208` (`createGeminiProvider`, `/v1beta/decisions`, `gemini-decision-1`), `providers/openai.ts:208` (`createOpenAIProvider`, `/v1/decisions`, `gpt-6-luna`); wire bodies unchanged. |
+| R4 | MET | `packages/ai-decision/package.json` adds `@gobing-ai/ts-infra` (`workspace:*`) and declares no vendor SDK. |
+| R5 | MET | Error mapping unchanged and asserted by `tests/providers/{clef,gemini,openai}.test.ts` (401/403, 429, timeout, malformed/wrong shape). |
+| R6 | MET | Provider and hub suites moved to `tests/providers/{clef,gemini,openai}{,-hub}.test.ts` with local imports; 399 ai-decision tests green. |
+| R7 | MET | `packages/decision-{clef,gemini,openai}/**` deleted, `bun.lock` re-resolved, the six stale rules removed (five remain), fixtures unaffected. |
+| R8 | MET | `packages/ai-decision/src/index.ts:10,22,24` export the three provider modules. |
+
+#### Acceptance criteria
+
+| AC | Status | Evidence Type | Evidence |
+| --- | --- | --- | --- |
+| AC1 — Hosted Clef provider supports clef, clef-flash and clef-omni | MET | test | `tests/providers/clef.test.ts` (default, configured and the new `clef-omni` routing case); `providers/clef.ts:21` |
+| AC2 — Hosted Gemini Decision 1 and GPT-6 Luna providers answer from ts-ai-decision without vendor SDKs | MET | command+test | `bun run spur-check` green; `tests/providers/gemini.test.ts` + `openai.test.ts` over the injected fetch; no SDK dependency in the manifest |
+| AC3 — Every provider maps credential, rate-limit, timeout and malformed-response failures to the DecisionError taxonomy | MET | test | error-mapping cases in `tests/providers/{clef,gemini,openai}.test.ts` |
+
+#### SECUA
+
+- **Security** — credentials stay explicit and are never echoed in error messages (the moved suites
+  assert the capped messages); one `APIClient` per provider instance, no new fetch wrapper.
+- **Error handling** — the taxonomy is unchanged; `clef-omni` validation funnels through one tuple so
+  construction and per-call checks cannot disagree.
+- **Usability** — factory/option names match the rest of the package (`createXProvider`, `XProviderOptions`);
+  no deprecated aliases were added for names that were never ts-ai-decision exports.
+
+#### Architecture depth
+
+Three vendor wires sit next to the local providers behind one `DecisionProvider` seam, with no shared
+REST base — the bodies and error envelopes differ enough that a base class would be a premature
+abstraction. Deleting the three packages removes three manifests, three tsconfigs and six guard rules,
+so the boundary set shrinks with the code instead of growing.
+
+#### Findings
+
+| Priority | Finding | Disposition |
+| --- | --- | --- |
+| P4 | Provider names break from `gemini-decision`/`openai-luna` to `gemini`/`openai`. | accepted; recorded for the 0127 CHANGELOG |
+| P4 | The six deleted rules guarded package names that no longer exist; no replacement is needed. | accepted |
+| P4 | `ClefModel` stays a closed union; `clef-omni` adds no multimodal input path. | accepted (out of scope per the task) |
+
+No open P1–P3. Verification evidence: `bun run spur-check` clean (14 typechecks, 3277 tests, both rule
+presets, 60/60 rule-fixture pairs) and `bun run build` green for all 11 packages.
+
+Verdict: PASS
 
 ### References
 
 <!-- Links to the parent feature, design docs, related tasks, or external references. -->
 
 ### History
+
+- 2026-12-02T23:24:26.431Z todo → wip (system)
+- 2026-12-02T23:25:17.186Z wip → testing (system)
+- 2026-12-02T23:25:18.065Z testing → done (system)
+

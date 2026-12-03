@@ -3,23 +3,21 @@ import {
     type Answer,
     type AnswersFor,
     type ChoiceAnswer,
+    createAgentProvider,
     createDecisionMaker,
+    DecisionHub,
     type DecisionMaker,
+    DecisionMakerRegistry,
+    type DecisionResult,
     type DecisionState,
     type NoulAnswer,
+    parseDecisionCatalog,
     type Question,
     q,
     type ScoreAnswer,
-} from '@gobing-ai/ts-ai-runner';
-import { createFmDriver } from '@gobing-ai/ts-decision-fm';
-import {
-    createAgentDriver,
-    DecisionHub,
-    DecisionMakerRegistry,
-    type DecisionResult,
-    parseDecisionCatalog,
 } from '../src';
-import { createTypesafeDriver } from '../src/typesafe-driver';
+import { createFmProvider } from '../src/providers/fm/driver';
+import { createTypesafeProvider } from '../src/providers/typesafe';
 import { requestBodyText, streamedJson } from './helpers/sdk-fetch';
 
 /**
@@ -51,7 +49,7 @@ async function typesafeHub(respond: (body: Record<string, unknown>) => unknown):
     const registry = new DecisionMakerRegistry({ builtins: false });
     registry.register('typesafe', () =>
         createDecisionMaker({
-            driver: createTypesafeDriver({ apiKey: 'test-key', fetch: stubFetch(respond), maxRetries: 0 }),
+            driver: createTypesafeProvider({ apiKey: 'test-key', fetch: stubFetch(respond), maxRetries: 0 }),
         }),
     );
     const hub = new DecisionHub({ registry, defaultMaker: 'typesafe', now: () => 0 });
@@ -105,7 +103,7 @@ const hasServedModel = (result: DecisionResult): boolean => Object.hasOwn(result
 
 describe('served model through askWithMeta (P12 R3/R4)', () => {
     test('R3 — the typesafe driver reports the served model from SystemOneResult.model', async () => {
-        const driver = createTypesafeDriver({
+        const driver = createTypesafeProvider({
             apiKey: 'test-key',
             fetch: stubFetch(() => choicePayload('m-x')),
             maxRetries: 0,
@@ -163,13 +161,13 @@ describe('makers without the meta seam (P12 R5)', () => {
         // fm-local shape everywhere.
         const fm = (() => {
             try {
-                return createFmDriver({});
+                return createFmProvider({});
             } catch {
                 return undefined;
             }
         })();
         if (fm !== undefined) expect(fm.askWithMeta).toBeUndefined();
-        expect(createAgentDriver({}).askWithMeta).toBeUndefined();
+        expect(createAgentProvider({}).askWithMeta).toBeUndefined();
     });
 
     test('R5 — fm-local, laya-local and llm-agent hub results carry no servedModel', async () => {

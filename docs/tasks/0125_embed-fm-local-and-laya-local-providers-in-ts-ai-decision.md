@@ -1,10 +1,10 @@
 ---
 schema_version: 1
 name: Embed fm-local and laya-local providers in ts-ai-decision
-status: todo
+status: done
 template: feature-impl
 created_at: 2026-12-02T19:56:58.316Z
-updated_at: "2026-12-02T20:31:24.194Z"
+updated_at: "2026-12-03T00:11:15.712Z"
 feature_id: O4
 priority: P1
 tags:
@@ -14,6 +14,8 @@ tags:
 
 dependencies: ["0123"]
 estimate_hours: 4
+done_forced: "false"
+done_reason: unforced close
 ---
 
 ## 0125. Embed fm-local and laya-local providers in ts-ai-decision
@@ -43,25 +45,25 @@ Rubric: E4 D2 L1 C1 R1 = 9 → decompose (different risk: new adapter over an un
 
 ### Requirements
 
-- [ ] R1. `providers/laya.ts` exports `createLayaProvider({ agent }: LayaProviderOptions): DecisionProvider` (`name: 'laya-local'`), `LayaPredictor`, `LayaQuestionDef` and `LayaSystemOneResult`. These are local structural copies of the laya-ts v0.5.12 shapes (correction 2), with no laya-ts import.
-- [ ] R2. Neutral → laya question mapping is moved (git mv) from `laya-mlx/src/driver.ts:140-175`.
+- [x] R1. `providers/laya.ts` exports `createLayaProvider({ agent }: LayaProviderOptions): DecisionProvider` (`name: 'laya-local'`), `LayaPredictor`, `LayaQuestionDef` and `LayaSystemOneResult`. These are local structural copies of the laya-ts v0.5.12 shapes (correction 2), with no laya-ts import.
+- [x] R2. Neutral → laya question mapping is moved (git mv) from `laya-mlx/src/driver.ts:140-175`.
   - Instruction fallbacks: choice 'Select the best matching option.', score 'Evaluate according to the rubric.', noul 'Evaluate whether the proposition is true.'.
   - Criteria: choice criteria = labels map, score criteria = rubric list, noul criteria = `{true: yes, false: no}` only when one of them is set.
   - `null` state → `''`.
-- [ ] R3. Laya → neutral answer mapping is moved from `mapWorkerAnswer`.
+- [x] R3. Laya → neutral answer mapping is moved from `mapWorkerAnswer`.
   - choice: `label = choice`, `confidence`, normalized `probabilities`.
   - score: `score`, `confidence`, numeric-keyed `legend`/`probabilities`.
   - noul: `probability = noul`; laya `confidence` is dropped per the `NoulAnswer` contract.
   - Answers are checked with `validateAnswers`. A missing answer or a wrong `type` → `DecisionBackendError`.
-- [ ] R4. `askWithMeta` returns `servedModel = result.model` when it is a non-empty string, and omits it otherwise.
-- [ ] R5. `createLayaProvider` with a missing agent, or with an agent lacking a `predict` function → `DecisionConfigError(…, 'agent')`, thrown at construction with no call made. A rejection from `agent.predict` → `DecisionBackendError` with `cause`.
-- [ ] R6. A recorded fixture pins the mapping: `tests/fixtures/laya-ts-v0.5.12-system-one.json` with one choice, one score and one noul answer, shaped exactly as `agent.ts:46-115`. Probabilities pass through unchanged when they already sum to 1 within 1e-6.
-- [ ] R7. Delete `packages/laya-mlx` (src, tests, manifest, NOTICE), the root/package tsconfig paths, the bun.lock entries for laya-mlx and `@johnhenry/laya` (via `bun install`), the `laya-mlx-process-executor-only` rule and its fixtures/hashes.
-- [ ] R8. ts-ai-decision's manifest names none of `laya-ts`, `@johnhenry/laya` or any `mlx` package. Export the laya symbols from the main barrel.
+- [x] R4. `askWithMeta` returns `servedModel = result.model` when it is a non-empty string, and omits it otherwise.
+- [x] R5. `createLayaProvider` with a missing agent, or with an agent lacking a `predict` function → `DecisionConfigError(…, 'agent')`, thrown at construction with no call made. A rejection from `agent.predict` → `DecisionBackendError` with `cause`.
+- [x] R6. A recorded fixture pins the mapping: `tests/fixtures/laya-ts-v0.5.12-system-one.json` with one choice, one score and one noul answer, shaped exactly as `agent.ts:46-115`. Probabilities pass through unchanged when they already sum to 1 within 1e-6.
+- [x] R7. Delete `packages/laya-mlx` (src, tests, manifest, NOTICE), the root/package tsconfig paths, the bun.lock entries for laya-mlx and `@johnhenry/laya` (via `bun install`), the `laya-mlx-process-executor-only` rule and its fixtures/hashes.
+- [x] R8. ts-ai-decision's manifest names none of `laya-ts`, `@johnhenry/laya` or any `mlx` package. Export the laya symbols from the main barrel.
 
 ### Acceptance Criteria
 
-- [ ] AC1 — laya-local adapts a caller-supplied laya-ts agent through a structural predict port
+- [x] AC1 — laya-local adapts a caller-supplied laya-ts agent through a structural predict port
 
 ### Q&A
 
@@ -123,18 +125,107 @@ The result types list only the fields the mapping reads, so the laya-ts objects 
 
 ### Solution
 
-<!-- Filled during implementation: file:line change map and concise rationale. -->
+`laya-local` is now a structural port over a caller-loaded `laya-ts` agent: no dependency is taken,
+and the retired MLX package is gone.
+
+| Path | Change |
+| --- | --- |
+| `packages/ai-decision/src/providers/laya.ts` | New provider. `createLayaProvider({ agent })` returns a `DecisionProvider` named `laya-local`; local structural copies of the laya-ts v0.5.12 shapes (`LayaQuestionDef`, `LayaAnswer`, `LayaSystemOneResult`, `LayaPredictor`, `LayaProviderOptions`) — no laya-ts import. |
+| `packages/ai-decision/src/providers/laya.ts:96-125` | Neutral → laya question mapping, moved from `laya-mlx/src/driver.ts:143-177`: the three instruction fallbacks, choice criteria = labels map, score criteria = rubric list, noul criteria only when one outcome is set. |
+| `packages/ai-decision/src/providers/laya.ts:131-196` | Laya → neutral answer mapping, moved from `mapWorkerAnswer`: choice label/confidence/normalized probabilities; score via argmax of the per-level probabilities (laya reports an expectation), numeric-keyed legend/probabilities; noul = bare probability with laya's confidence dropped. `normalizeDistribution` keeps a distribution that already sums to 1 within 1e-6. |
+| `packages/ai-decision/src/providers/laya.ts:203-262` | `ask`/`askWithMeta` validate the neutral questions first, map `null` state to `''` and structured state to JSON, map a `predict` rejection to `DecisionBackendError` with the cause, reject a missing/wrong-`type` answer, run `validateAnswers`, and report `servedModel = result.model` only when laya names one. |
+| `packages/ai-decision/src/providers/laya.ts:196-202` | Construction validates the agent (`DecisionConfigError(_, 'agent')`) with no call made; the provider never disposes an agent it does not own. |
+| `packages/ai-decision/src/registry.ts` | `driverOptions['laya-local']` now builds `createLayaProvider` instead of throwing the interim bridge error; a missing agent keeps surfacing as `no-backend` through the hub. |
+| `packages/ai-decision/tests/providers/laya.test.ts` + `tests/fixtures/laya-ts-v0.5.12-system-one.json` | Ten cases pinning the mapping against a recorded v0.5.12 result (one choice, one score, one noul), the instruction/criteria shapes, state encoding, `servedModel`, the agent guard, the `predict` rejection and the malformed-answer paths. |
+| `packages/ai-decision/src/index.ts` | `export *` for the laya module (R8). |
+| `packages/laya-mlx/**` | Deleted (MLX clients, worker protocol, manifests, NOTICE, tests); its tsconfig path and `bun.lock` entries are gone, and `laya-mlx-process-executor-only` is removed from `decision-boundaries.yaml` (four rules remain). |
+
+**Not ported, by design:** the MLX Python/native cores and the process bridge — the predictor seam is
+the caller's, and no `laya-ts`, `@johnhenry/laya` or `mlx` package appears in the ai-decision manifest.
+
+**Gate.** `bun run spur-check` clean (549 files, 14 workspace typechecks, 3216 tests, both rule
+presets, 60/60 rule-fixture pairs) and `bun run build` green for all 10 packages.
 
 ### Testing
 
-<!-- Filled during verification: commands run, outcomes, coverage claim or N/A. -->
+**Pipeline verify results**
+
+- Verdict: PASS (from verdict artifact)
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| R1 | MET | `providers/laya.ts:17,28,43,49,53,196` — local structural shapes plus `createLayaProvider({ agent })` named `laya-local`; the module imports only `../contract/*`. |
+| R2 | MET | `providers/laya.ts:96-125` (`toLayaQuestion`, moved from `laya-mlx/src/driver.ts:143-177`), instruction fallbacks, criteria shapes, `null` state → `''`. |
+| R3 | MET | `providers/laya.ts:131-196` (`mapLayaAnswer`, moved from `mapWorkerAnswer`), `validateAnswers` at `:243`, missing answer (`:230`) and wrong `type` (`:138`) → `DecisionBackendError`. |
+| R4 | MET | `providers/laya.ts:244-247` reports `servedModel` only for a non-empty `result.model`. |
+| R5 | MET | `providers/laya.ts:196-202` construction guard, `:225-232` predict rejection → `DecisionBackendError` with cause. |
+| R6 | MET | `tests/fixtures/laya-ts-v0.5.12-system-one.json` + `tests/providers/laya.test.ts` (mapping and the 1e-6 pass-through case). |
+| R7 | MET | `packages/laya-mlx/**` deleted, no tsconfig path remains, `bun.lock` re-resolved, `laya-mlx-process-executor-only` removed (four rules remain). |
+| R8 | MET | ai-decision manifest names no laya/mlx package; `packages/ai-decision/src/index.ts:23` exports the laya module. |
+
+| Acceptance Criteria | Status | Evidence Type | Evidence |
+|---------------------|--------|---------------|----------|
+| AC1 — laya-local adapts a caller-supplied laya-ts agent through a structural predict port | MET | test | `providers/laya.ts:49,196`; `tests/providers/laya.test.ts` through `createDecisionMaker` and the recorded v0.5.12 fixture; `bun run spur-check` green |
+- Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review
 
-<!-- Filled during review: P1-P4 findings, residual risk, and final disposition. -->
+Merged review of the 0125 diff (functional traceability + SECUA + architecture depth). Coordinate
+review only: no edits were made from this stage.
+
+#### Functional traceability
+
+| Req | Status | Evidence |
+| --- | --- | --- |
+| R1 | MET | `providers/laya.ts:17,28,43,49,53,196` — local structural shapes plus `createLayaProvider({ agent })` named `laya-local`; the module imports only `../contract/*`. |
+| R2 | MET | `providers/laya.ts:96-125` (`toLayaQuestion`, moved from `laya-mlx/src/driver.ts:143-177`), instruction fallbacks, criteria shapes, `null` state → `''`. |
+| R3 | MET | `providers/laya.ts:131-196` (`mapLayaAnswer`, moved from `mapWorkerAnswer`), `validateAnswers` at `:243`, missing answer (`:230`) and wrong `type` (`:138`) → `DecisionBackendError`. |
+| R4 | MET | `providers/laya.ts:244-247` reports `servedModel` only for a non-empty `result.model`. |
+| R5 | MET | `providers/laya.ts:196-202` construction guard, `:225-232` predict rejection → `DecisionBackendError` with cause. |
+| R6 | MET | `tests/fixtures/laya-ts-v0.5.12-system-one.json` + `tests/providers/laya.test.ts` (mapping and the 1e-6 pass-through case). |
+| R7 | MET | `packages/laya-mlx/**` deleted, no tsconfig path remains, `bun.lock` re-resolved, `laya-mlx-process-executor-only` removed (four rules remain). |
+| R8 | MET | ai-decision manifest names no laya/mlx package; `packages/ai-decision/src/index.ts:23` exports the laya module. |
+
+#### Acceptance criteria
+
+| AC | Status | Evidence Type | Evidence |
+| --- | --- | --- | --- |
+| AC1 — laya-local adapts a caller-supplied laya-ts agent through a structural predict port | MET | test | `providers/laya.ts:49,196`; `tests/providers/laya.test.ts` through `createDecisionMaker` and the recorded v0.5.12 fixture; `bun run spur-check` green |
+
+#### SECUA
+
+- **Security** — no new dependency and no subprocess: the caller's agent is the only predictor.
+- **Error handling** — the agent guard fires before any call; a rejection keeps its `cause`; malformed
+  answers never reach `validateAnswers` unclassified.
+- **Concurrency** — the provider is stateless per ask; it never disposes an agent it does not own.
+- **Usability** — one option (`agent`) and one honest failure (`DecisionConfigError(_, 'agent')`).
+
+#### Architecture depth
+
+The port keeps one shallow seam (`predict`) and reuses the mapping proven against the same field
+names, so the deleted package's knowledge survives without its MLX stack. `laya-ts` shapes are
+declared structurally, so the caller's real agent object satisfies them with no adapter.
+
+#### Findings
+
+| Priority | Finding | Disposition |
+| --- | --- | --- |
+| P4 | The MLX cores and process bridge were not ported. | accepted (design: predictor seam is the caller's) |
+| P4 | The registry `laya-local` built-in needs an injected agent; without one a catalog falls back to `no-backend`. | accepted; 0126 owns the final options model |
+| P4 | The score mapping prefers the probability argmax over laya's reported expectation. | accepted (preserves pre-move semantics) |
+
+No open P1–P3. Verification evidence: `bun run spur-check` clean (549 files, 14 typechecks, 3216 tests,
+both rule presets, 60/60 rule-fixture pairs) and `bun run build` green for all 10 packages.
+
+Verdict: PASS
 
 ### References
 
 <!-- Links to the parent feature, design docs, related tasks, or external references. -->
 
 ### History
+
+- 2026-12-03T00:10:29.619Z todo → wip (system)
+- 2026-12-03T00:11:14.699Z wip → testing (system)
+- 2026-12-03T00:11:15.706Z testing → done (system)
+

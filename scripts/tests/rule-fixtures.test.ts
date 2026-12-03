@@ -19,7 +19,7 @@ const RULE_FILES = [
 /** Fixture paths whose content is asserted to be read-only for the gate. */
 const CHECKED_IN_FIXTURES = [
     '.spur/rules/fixtures/lifecycle-bus-propagation/should-pass/with-lifecycle-bus.ts',
-    '.spur/rules/fixtures/decision-boundaries/should-pass/packages/ai-runner/src/no-clef.ts',
+    '.spur/rules/fixtures/decision-boundaries/should-pass/packages/ai-runner/src/no-ai-decision.ts',
     '.spur/rules/fixtures/verify-confidence/should-pass/.spur/run/0201-verdict.json',
     '.spur/rules/fixtures/changelog-verification/should-pass/0201-high/CHANGELOG.md',
     '.spur/rules/fixtures/changelog-claim-citation/should-pass/0203-non-claim-bullet/CHANGELOG.md',
@@ -69,11 +69,11 @@ describe('runRuleFixtureChecks', () => {
         expect(report.error).toBeUndefined();
         expect(report.pass).toBe(true);
         expect(report.totals.sets).toBe(6);
-        expect(report.totals.cases).toEqual({ total: 62, fire: 29, pass: 33 });
+        expect(report.totals.cases).toEqual({ total: 60, fire: 28, pass: 32 });
         expect(report.totals.failed).toEqual({ total: 0, fire: 0, pass: 0 });
         expect(report.sets.map((set) => [set.set, set.cases.total])).toEqual([
             ['lifecycle-bus-propagation', 5],
-            ['decision-boundaries', 6],
+            ['decision-boundaries', 4],
             ['verify-confidence', 24],
             ['evidence-citation', 9],
             ['changelog-verification', 9],
@@ -118,15 +118,15 @@ describe('runRuleFixtureChecks', () => {
         const setDir = '.spur/rules/fixtures/decision-boundaries';
         await invertFixture(
             root,
-            `${setDir}/should-pass/packages/ai-runner/src/no-clef.ts`,
-            `${setDir}/should-fire/packages/ai-runner/src/imports-clef.ts`,
+            `${setDir}/should-pass/packages/ai-runner/src/no-ai-decision.ts`,
+            `${setDir}/should-fire/packages/ai-runner/src/imports-ai-decision.ts`,
         );
         const report = await runRuleFixtureChecks(root, await makeReportPath());
 
         expect(report.pass).toBe(false);
         const failed = report.results.filter((row) => !row.pass);
         expect(failed.map((row) => [row.source, row.ruleId, row.expect])).toEqual([
-            ['should-pass/packages/ai-runner/src/no-clef.ts', 'no-clef-driver-import-in-ai-runner', 'pass'],
+            ['should-pass/packages/ai-runner/src/no-ai-decision.ts', 'no-ai-decision-import-in-ai-runner', 'pass'],
         ]);
     });
 
@@ -427,6 +427,6 @@ describe('runRuleFixtureChecks — the declared case inventory', () => {
 
         expect(report.pass).toBe(false);
         expect(report.error).toContain('declared case inventory mismatch for "decision-boundaries/should-pass"');
-        expect(report.error).toContain('declared 3 case(s), found 4');
+        expect(report.error).toContain('declared 2 case(s), found 3');
     });
 });

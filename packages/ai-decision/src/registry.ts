@@ -1,91 +1,66 @@
-import {
-    createDecisionMaker,
-    DecisionConfigError,
-    type DecisionDriver,
-    type DecisionMaker,
-    type DecisionMakerOptions,
-    resolveApiKey,
-} from '@gobing-ai/ts-ai-runner';
-import { createFmDriver, type FmDriverOptions } from '@gobing-ai/ts-decision-fm';
-import { type AgentDriverOptions, createAgentDriver } from './agent-driver';
+import { getProcessEnv } from '@gobing-ai/ts-runtime';
+import { createDecisionMaker, type DecisionMaker } from './contract/decision-maker';
+import { DecisionConfigError } from './contract/errors';
 import { DecisionRegistryError, UnknownDecisionMakerError } from './errors';
-import { createTypesafeDriver } from './typesafe-driver';
-
-/**
- * Options forwarded to `createLayaDriver`. Same fields as `LayaDriverOptions` in
- * `@gobing-ai/ts-laya-mlx`. Declared here so published `.d.ts` files do not import
- * that package: it is an optional, macOS-only dependency (ADR-041) and is absent
- * on other platforms.
- */
-export interface LayaLocalDriverOptions {
-    pythonPath?: string;
-    module?: string;
-    workerScript?: string;
-    cwd?: string;
-    modelId?: string;
-    modelPath?: string;
-    revision?: string;
-    cacheDir?: string;
-    dtype?: 'float32' | 'float16' | 'bfloat16';
-    batchSize?: number;
-    startupTimeoutMs?: number;
-    requestTimeoutMs?: number;
-    env?: Record<string, string | undefined>;
-    platform?: string;
-    arch?: string;
-    core?: 'mlx-python' | 'mlx-native' | 'auto';
-    /** Same role as `LayaDriverOptions.client`. Typed wide so the optional module's class stays assignable. */
-    client?: unknown;
-    /** Same role as `LayaDriverOptions.nativeLoader`. */
-    nativeLoader?: unknown;
-}
-
-const LAYA_DRIVER_PACKAGE = '@gobing-ai/ts-laya-mlx';
-
-/**
- * Load the bundled Laya driver. The package is an `optionalDependency` with
- * `"os": ["darwin"]`, so non-macOS installs do not contain it. Only the import
- * failure is rewritten; factory errors propagate unchanged.
- *
- * @internal Tests pass `load` because a workspace link always resolves.
- */
-export async function resolveBundledLayaDriver(
-    options: LayaLocalDriverOptions = {},
-    load: () => Promise<unknown> = () => import('@gobing-ai/ts-laya-mlx'),
-): Promise<DecisionDriver> {
-    let loaded: unknown;
-    try {
-        loaded = await load();
-    } catch (cause) {
-        throw new DecisionConfigError(
-            `The 'laya-local' maker requires '${LAYA_DRIVER_PACKAGE}', an optional dependency installed only on macOS. On macOS, install it with 'bun add ${LAYA_DRIVER_PACKAGE}'.`,
-            'LAYA_BACKEND',
-            { cause },
-        );
-    }
-    const record = loaded !== null && typeof loaded === 'object' ? (loaded as { createLayaDriver?: unknown }) : {};
-    if (typeof record.createLayaDriver !== 'function') {
-        throw new DecisionConfigError(
-            `Module '${LAYA_DRIVER_PACKAGE}' does not export createLayaDriver`,
-            'LAYA_BACKEND',
-        );
-    }
-    return record.createLayaDriver(options);
-}
+import { type ClefProviderOptions, createClefProvider } from './providers/clef';
+import { createFmProvider, type FmProviderOptions } from './providers/fm/driver';
+import { createGeminiProvider, type GeminiProviderOptions } from './providers/gemini';
+import { createKevProvider, type KevProviderOptions } from './providers/kev';
+import { type KevServerOptions, startKevServer } from './providers/kev-server';
+import { createLayaProvider, type LayaProviderOptions } from './providers/laya';
+import { type AgentProviderOptions, createAgentProvider } from './providers/llm-agent';
+import { createOpenAIProvider, type OpenAIProviderOptions } from './providers/openai';
+import { createTypesafeProvider, type TypesafeProviderOptions } from './providers/typesafe';
 
 /** A maker, or a lazy factory for one (sync or async). Factories run on first `resolve` and are memoised on success. */
 export type MakerSource = DecisionMaker | (() => DecisionMaker | Promise<DecisionMaker>);
 
-/** Options for the four built-in makers pre-registered by {@link DecisionMakerRegistry} (task 0091 R2, task 0115 R8). */
+/**
+ * The built-in makers, in registration order (task 0126 R3). `kev-local` is the local fallback;
+ * `llm-agent`, `fm-local` and `laya-local` are the local providers; `clef`, `gemini` and `openai`
+ * are the hosted ones.
+ */
+export const BUILTIN_MAKER_NAMES = [
+    'typesafe',
+    'kev-local',
+    'llm-agent',
+    'fm-local',
+    'laya-local',
+    'clef',
+    'gemini',
+    'openai',
+] as const;
+
+/** One built-in maker name. */
+export type BuiltinMakerName = (typeof BUILTIN_MAKER_NAMES)[number];
+
+/** Per-name provider options. Explicit values win over the environment fallbacks. */
+export interface BuiltinProviderOptions {
+    readonly typesafe?: Partial<TypesafeProviderOptions>;
+    /** `autoStart` opts into the library-owned Kev process (ADR-046): first resolve starts it, dispose stops it. */
+    readonly 'kev-local'?: KevProviderOptions & { autoStart?: KevServerOptions };
+    readonly 'llm-agent'?: AgentProviderOptions;
+    readonly 'fm-local'?: FmProviderOptions;
+    readonly 'laya-local'?: Partial<LayaProviderOptions>;
+    readonly clef?: Partial<ClefProviderOptions>;
+    readonly gemini?: Partial<GeminiProviderOptions>;
+    readonly openai?: Partial<OpenAIProviderOptions>;
+}
+
+/**
+ * Options for the built-in makers pre-registered by {@link DecisionMakerRegistry} (task 0126 R4):
+ * a typed per-name options bag plus an injectable environment, read inside each factory — never at
+ * construction, so `names()`/`has()` stay free of env reads and network access.
+ */
 export interface BuiltinMakerOptions {
-    /** Forwarded to `createDecisionMaker` for every built-in (env, apiKey, baseURL, timeoutMs, ...). */
-    readonly makerOptions?: Omit<DecisionMakerOptions, 'driver' | 'backend' | 'model'>;
-    /** Driver options for the bundled drivers; the fm platform check runs at first resolve, not registration. */
-    readonly driverOptions?: {
-        readonly 'fm-local'?: FmDriverOptions;
-        readonly 'laya-local'?: LayaLocalDriverOptions;
-        readonly 'llm-agent'?: AgentDriverOptions;
-    };
+    readonly providerOptions?: BuiltinProviderOptions;
+    /** Default: `getProcessEnv()`. Injected here so tests never mutate the process environment. */
+    readonly env?: Record<string, string | undefined>;
+}
+
+/** Thrown by a factory when a required credential is absent from both options and env. */
+function missing(name: string, envName: string): DecisionConfigError {
+    return new DecisionConfigError(`${name}: missing ${envName}`, envName);
 }
 
 const NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
@@ -105,53 +80,78 @@ export class DecisionMakerRegistry {
         { source: MakerSource; maker?: DecisionMaker; pending?: Promise<DecisionMaker> }
     >();
 
-    /** Pre-registers `typesafe`, `fm-local`, `laya-local` and `llm-agent` unless `builtins: false`. */
+    /** Pre-registers every name in {@link BUILTIN_MAKER_NAMES}, in that order, unless `builtins: false`. */
     constructor(options?: { builtins?: BuiltinMakerOptions | false }) {
         if (options?.builtins === false) return;
-        const { makerOptions = {}, driverOptions = {} } = options?.builtins ?? {};
-        // The driver lives here now (ADR-039), so the built-in no longer routes through the
-        // deprecated dynamic-import bridge. A missing key still throws inside this lazy factory,
-        // before any request, so the hub keeps reporting `reason: 'no-backend'`.
-        //
-        // `Omit<>` over an index-signature option bag collapses every declared field to `unknown`,
-        // so the bag is read back through its own type here — same object, same runtime values.
-        const transportOptions = makerOptions as DecisionMakerOptions;
-        this.register('typesafe', () =>
-            createDecisionMaker({
-                driver: createTypesafeDriver({
-                    apiKey: resolveApiKey(transportOptions),
-                    baseURL: transportOptions.baseURL,
-                    timeoutMs: transportOptions.timeoutMs,
-                    maxRetries: transportOptions.maxRetries,
-                    fetch: transportOptions.fetch,
-                }),
-                ...makerOptions,
-            }),
-        );
-        this.register('fm-local', () =>
-            createDecisionMaker({ driver: createFmDriver(driverOptions['fm-local'] ?? {}), ...makerOptions }),
-        );
-        // Dynamic import: a top-level import would throw on hosts where the
-        // optional macOS package was not installed, and the rest of the hub
-        // would fail to load. A missing module becomes LAYA_BACKEND, which
-        // DecisionHub maps to reason 'no-backend'.
-        this.register('laya-local', async () => {
-            const driverOpts: LayaLocalDriverOptions = {
-                ...driverOptions['laya-local'],
-            };
-            if (makerOptions.env && driverOpts.env === undefined) {
-                driverOpts.env = makerOptions.env as Record<string, string | undefined>;
+        const { providerOptions = {}, env: injectedEnv } = options?.builtins ?? {};
+        // Read lazily: a factory that never runs never reads the environment.
+        const env = (): Record<string, string | undefined> => injectedEnv ?? getProcessEnv();
+
+        this.register('typesafe', () => {
+            const opts = providerOptions.typesafe ?? {};
+            const apiKey = opts.apiKey ?? env().TYPESAFE_API_KEY;
+            if (!apiKey) throw missing('typesafe', 'TYPESAFE_API_KEY');
+            return createDecisionMaker({ provider: createTypesafeProvider({ ...opts, apiKey }) });
+        });
+        this.register('kev-local', async () => {
+            const { autoStart, ...opts } = providerOptions['kev-local'] ?? {};
+            const baseURL = opts.baseURL ?? env().KEV_BASE_URL ?? 'http://127.0.0.1:8008';
+            if (autoStart === undefined) {
+                return createDecisionMaker({ provider: createKevProvider({ ...opts, baseURL }) });
             }
+            // Opt-in library-owned server (ADR-046): the apiKey travels into the child as KEV_API_KEY
+            // and autoStart's own fields win over it.
+            const server = await startKevServer({
+                ...(opts.apiKey !== undefined ? { apiKey: opts.apiKey } : {}),
+                ...autoStart,
+            });
+            const provider = createKevProvider({ ...opts, baseURL: server.baseURL });
             return createDecisionMaker({
-                driver: await resolveBundledLayaDriver(driverOpts),
-                ...makerOptions,
+                provider: {
+                    ...provider,
+                    // Both steps awaited, so `maker.dispose()` resolves only after the process exited.
+                    dispose: async () => {
+                        await provider.dispose?.();
+                        await server.dispose();
+                    },
+                },
             });
         });
-        // Lazy like the rest: `names()`/`has()` construct nothing, and agent detection
-        // runs inside the first `ask`, so an unavailable agent surfaces as a fallback.
+        // Lazy like the rest: agent detection runs inside the first `ask`, so an unavailable agent
+        // surfaces as a fallback rather than a construction failure.
         this.register('llm-agent', () =>
-            createDecisionMaker({ driver: createAgentDriver(driverOptions['llm-agent'] ?? {}), ...makerOptions }),
+            createDecisionMaker({ provider: createAgentProvider(providerOptions['llm-agent'] ?? {}) }),
         );
+        // The fm platform check runs at first resolve, not registration.
+        this.register('fm-local', () =>
+            createDecisionMaker({ provider: createFmProvider(providerOptions['fm-local'] ?? {}) }),
+        );
+        // The caller loads the laya-ts agent, so a missing one is a resolver-side config error.
+        this.register('laya-local', () =>
+            createDecisionMaker({
+                provider: createLayaProvider(providerOptions['laya-local'] as LayaProviderOptions),
+            }),
+        );
+        this.register('clef', () => {
+            const opts = providerOptions.clef ?? {};
+            const accountId = opts.accountId ?? env().CLOUDFLARE_ACCOUNT_ID;
+            if (!accountId) throw missing('clef', 'CLOUDFLARE_ACCOUNT_ID');
+            const apiToken = opts.apiToken ?? env().CLOUDFLARE_API_TOKEN;
+            if (!apiToken) throw missing('clef', 'CLOUDFLARE_API_TOKEN');
+            return createDecisionMaker({ provider: createClefProvider({ ...opts, accountId, apiToken }) });
+        });
+        this.register('gemini', () => {
+            const opts = providerOptions.gemini ?? {};
+            const apiKey = opts.apiKey ?? env().GEMINI_API_KEY;
+            if (!apiKey) throw missing('gemini', 'GEMINI_API_KEY');
+            return createDecisionMaker({ provider: createGeminiProvider({ ...opts, apiKey }) });
+        });
+        this.register('openai', () => {
+            const opts = providerOptions.openai ?? {};
+            const apiKey = opts.apiKey ?? env().OPENAI_API_KEY;
+            if (!apiKey) throw missing('openai', 'OPENAI_API_KEY');
+            return createDecisionMaker({ provider: createOpenAIProvider({ ...opts, apiKey }) });
+        });
     }
 
     /** Register a maker or factory under `name`; chains. Throws on a bad or already-registered name. */

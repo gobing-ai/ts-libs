@@ -9,7 +9,7 @@ exclude:
 
 rules:
   - id: no-typesafe-sdk-import-outside-ai-decision
-    description: "@typesafe-ai/sdk is an internal implementation detail of @gobing-ai/ts-ai-decision, which owns the TypeSafe driver (ADR-039). No other package may import it — consume the DecisionMaker facade or createTypesafeDriver instead. The SDK is pre-1.0 and pinned exact (0.7.0); the boundary follows the ADR-005/ADR-006 drizzle precedent."
+    description: "@typesafe-ai/sdk is an internal implementation detail of @gobing-ai/ts-ai-decision, which owns the TypeSafe provider (ADR-039/ADR-043). No other package may import it — consume createTypesafeProvider or another DecisionProvider instead. The SDK is pre-1.0 and pinned exact (0.7.0); the boundary follows the ADR-005/ADR-006 drizzle precedent."
     severity: error
     evaluator:
       type: forbidden-import
@@ -20,7 +20,7 @@ rules:
           include:
             - "packages/**/src/**/*.ts"
           exclude:
-            - "packages/ai-decision/src/typesafe-driver.ts"
+            - "packages/ai-decision/src/providers/**"
             - "**/tests/**"
             - "**/*.test.ts"
             - "**/dist/**"
@@ -37,60 +37,8 @@ rules:
           include:
             - "packages/dual-workflow-engine/src/**/*.ts"
 
-  - id: no-laya-driver-import-in-ai-runner
-    description: "ADR-028 / task 0080: @gobing-ai/ts-ai-runner must not declare a dependency on or statically import @gobing-ai/ts-laya-mlx. The local driver is resolved dynamically at runtime."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-laya-mlx"
-        scope:
-          include:
-            - "packages/ai-runner/src/**/*.ts"
-
-  - id: no-static-laya-driver-import-in-ai-decision
-    description: "ADR-041: @gobing-ai/ts-ai-decision lists @gobing-ai/ts-laya-mlx as an optional, macOS-only dependency. A static import or re-export would throw at module load on every host where the package manager skipped it, and would put the specifier into the published .d.ts. The only allowed load is the dynamic import inside resolveBundledLayaDriver. includeRequire:false matches `from`-form imports only, so that dynamic import is not flagged."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-laya-mlx"
-            includeRequire: false
-        scope:
-          include:
-            - "packages/ai-decision/src/**/*.ts"
-
-  - id: laya-mlx-process-executor-only
-    description: "ADR-027 / task 0080: packages/laya-mlx must use ProcessExecutor from @gobing-ai/ts-runtime and never directly spawn processes via node:child_process or Bun.spawn."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "node:child_process"
-          - specifier: "child_process"
-          - pattern: "Bun\\.(spawn|spawnSync)\\s*\\("
-            matchMode: usage
-        scope:
-          include:
-            - "packages/laya-mlx/src/**/*.ts"
-
-  - id: no-fm-driver-import-in-ai-runner
-    description: "ADR-028 / task 0085: @gobing-ai/ts-ai-runner must not declare a dependency on or statically import @gobing-ai/ts-decision-fm. The local driver is resolved dynamically at runtime."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-decision-fm"
-        scope:
-          include:
-            - "packages/ai-runner/src/**/*.ts"
-
   - id: decision-fm-process-executor-only
-    description: "ADR-029 / task 0085: packages/decision-fm must use ProcessExecutor from @gobing-ai/ts-runtime and never directly spawn processes via node:child_process or Bun.spawn."
+    description: "ADR-029 / task 0085: the fm provider (packages/ai-decision/src/providers/fm) must use ProcessExecutor from @gobing-ai/ts-runtime and never directly spawn processes via node:child_process or Bun.spawn."
     severity: error
     evaluator:
       type: forbidden-import
@@ -102,7 +50,7 @@ rules:
             matchMode: usage
         scope:
           include:
-            - "packages/decision-fm/src/**/*.ts"
+            - "packages/ai-decision/src/providers/fm/**/*.ts"
 
   - id: no-ai-decision-import-in-ai-runner
     description: "ADR-033 / task 0089: @gobing-ai/ts-ai-runner must not import @gobing-ai/ts-ai-decision. The decision catalog is a consumer of the DecisionMaker surface; the dependency stays one-way."
@@ -115,138 +63,3 @@ rules:
         scope:
           include:
             - "packages/ai-runner/src/**/*.ts"
-
-  - id: no-ai-decision-import-in-decision-fm
-    description: "ADR-033 / task 0089: @gobing-ai/ts-decision-fm must not import @gobing-ai/ts-ai-decision. The fm driver sits below the catalog layer; the dependency stays one-way."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-ai-decision"
-        scope:
-          include:
-            - "packages/decision-fm/src/**/*.ts"
-
-  - id: no-ai-decision-import-in-laya-mlx
-    description: "ADR-033 / task 0089: @gobing-ai/ts-laya-mlx must not import @gobing-ai/ts-ai-decision. The local driver sits below the catalog layer; the dependency stays one-way."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-ai-decision"
-        scope:
-          include:
-            - "packages/laya-mlx/src/**/*.ts"
-
-  - id: no-clef-driver-import-in-ai-runner
-    description: "ADR-037 / task 0108: @gobing-ai/ts-ai-runner must not declare a dependency on or statically import @gobing-ai/ts-decision-clef. Clef is a consumer-injected driver; the dependency points from Clef to ai-runner, never in reverse."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-decision-clef"
-        scope:
-          include:
-            - "packages/ai-runner/src/**/*.ts"
-
-  - id: no-ai-decision-import-in-decision-clef
-    description: "ADR-037 / task 0108: @gobing-ai/ts-decision-clef must not import @gobing-ai/ts-ai-decision. The hosted driver sits below the catalog layer; the catalog declares its makers, never the reverse."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-ai-decision"
-        scope:
-          include:
-            - "packages/decision-clef/src/**/*.ts"
-
-  - id: no-clef-dependency-in-ai-runner-manifest
-    description: "ADR-037 / task 0108: the @gobing-ai/ts-ai-runner manifest must not reference @gobing-ai/ts-decision-clef at all. The import-direction rule above cannot see a declaration with no import, so this covers the manifest half of the one-way boundary. The check is a line scan: it flags the name anywhere in that file, which is deliberately broader than the dependency fields it protects."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - pattern: "ts-decision-clef"
-            matchMode: usage
-        scope:
-          include:
-            - "packages/ai-runner/package.json"
-
-  - id: no-gemini-driver-import-in-ai-runner
-    description: "ADR-042 / task 0120: @gobing-ai/ts-ai-runner must not declare a dependency on or statically import @gobing-ai/ts-decision-gemini. Gemini is a consumer-injected driver; the dependency points from Gemini to ai-runner, never in reverse."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-decision-gemini"
-        scope:
-          include:
-            - "packages/ai-runner/src/**/*.ts"
-
-  - id: no-ai-decision-import-in-decision-gemini
-    description: "ADR-042 / task 0120: @gobing-ai/ts-decision-gemini must not import @gobing-ai/ts-ai-decision. The hosted driver sits below the catalog layer; the catalog declares its makers, never the reverse."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-ai-decision"
-        scope:
-          include:
-            - "packages/decision-gemini/src/**/*.ts"
-
-  - id: no-gemini-dependency-in-ai-runner-manifest
-    description: "ADR-042 / task 0120: the @gobing-ai/ts-ai-runner manifest must not reference @gobing-ai/ts-decision-gemini at all. The import-direction rule above cannot see a declaration with no import, so this covers the manifest half of the one-way boundary. The check is a line scan: it flags the name anywhere in that file, which is deliberately broader than the dependency fields it protects."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - pattern: "ts-decision-gemini"
-            matchMode: usage
-        scope:
-          include:
-            - "packages/ai-runner/package.json"
-
-  - id: no-openai-driver-import-in-ai-runner
-    description: "ADR-042 / task 0121: @gobing-ai/ts-ai-runner must not declare a dependency on or statically import @gobing-ai/ts-decision-openai. GPT-6 Luna is a consumer-injected driver; the dependency points from OpenAI to ai-runner, never in reverse."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-decision-openai"
-        scope:
-          include:
-            - "packages/ai-runner/src/**/*.ts"
-
-  - id: no-ai-decision-import-in-decision-openai
-    description: "ADR-042 / task 0121: @gobing-ai/ts-decision-openai must not import @gobing-ai/ts-ai-decision. The hosted driver sits below the catalog layer; the catalog declares its makers, never the reverse."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - specifier: "@gobing-ai/ts-ai-decision"
-        scope:
-          include:
-            - "packages/decision-openai/src/**/*.ts"
-
-  - id: no-openai-dependency-in-ai-runner-manifest
-    description: "ADR-042 / task 0121: the @gobing-ai/ts-ai-runner manifest must not reference @gobing-ai/ts-decision-openai at all. The import-direction rule above cannot see a declaration with no import, so this covers the manifest half of the one-way boundary. The check is a line scan: it flags the name anywhere in that file, which is deliberately broader than the dependency fields it protects."
-    severity: error
-    evaluator:
-      type: forbidden-import
-      config:
-        forbidden:
-          - pattern: "ts-decision-openai"
-            matchMode: usage
-        scope:
-          include:
-            - "packages/ai-runner/package.json"

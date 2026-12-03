@@ -1,6 +1,6 @@
-import type { Json } from '@gobing-ai/ts-ai-runner';
 import type { FileSystem } from '@gobing-ai/ts-runtime';
 import { createNodeFileSystem, parseStructuredConfig } from '@gobing-ai/ts-runtime';
+import type { Json } from './contract/types';
 import { DecisionCatalogError } from './errors';
 import { DEFAULT_INSTRUCTIONS_TEMPLATE, INSTRUCTIONS_PARAM, implicitInstructionsParam } from './params';
 import { DecisionCatalogSchema, type ParsedCatalog, type ParsedDecision, type ParsedParamUnion } from './schema';
