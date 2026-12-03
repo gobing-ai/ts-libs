@@ -205,7 +205,9 @@ describe('embedded migration 0015_resource_leases', () => {
     test('applies through the migration runner and creates the table', async () => {
         const fresh = new BunSqliteAdapter({ databaseUrl: ':memory:' });
         try {
-            await applyMigrations(fresh);
+            await applyMigrations(fresh, {
+                logger: { info: () => {}, warn: () => {}, error: () => {} },
+            });
             const rows = await fresh.queryAll<{ name: string }>(
                 "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'resource_leases'",
             );
