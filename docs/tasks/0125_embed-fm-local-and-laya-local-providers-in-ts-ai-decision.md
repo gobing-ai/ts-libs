@@ -4,7 +4,7 @@ name: Embed fm-local and laya-local providers in ts-ai-decision
 status: done
 template: feature-impl
 created_at: 2026-12-02T19:56:58.316Z
-updated_at: "2026-12-03T00:11:15.712Z"
+updated_at: "2026-12-03T03:04:34.052Z"
 feature_id: O4
 priority: P1
 tags:
@@ -154,18 +154,18 @@ presets, 60/60 rule-fixture pairs) and `bun run build` green for all 10 packages
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | `providers/laya.ts:17,28,43,49,53,196` — local structural shapes plus `createLayaProvider({ agent })` named `laya-local`; the module imports only `../contract/*`. |
-| R2 | MET | `providers/laya.ts:96-125` (`toLayaQuestion`, moved from `laya-mlx/src/driver.ts:143-177`), instruction fallbacks, criteria shapes, `null` state → `''`. |
-| R3 | MET | `providers/laya.ts:131-196` (`mapLayaAnswer`, moved from `mapWorkerAnswer`), `validateAnswers` at `:243`, missing answer (`:230`) and wrong `type` (`:138`) → `DecisionBackendError`. |
-| R4 | MET | `providers/laya.ts:244-247` reports `servedModel` only for a non-empty `result.model`. |
-| R5 | MET | `providers/laya.ts:196-202` construction guard, `:225-232` predict rejection → `DecisionBackendError` with cause. |
-| R6 | MET | `tests/fixtures/laya-ts-v0.5.12-system-one.json` + `tests/providers/laya.test.ts` (mapping and the 1e-6 pass-through case). |
-| R7 | MET | `packages/laya-mlx/**` deleted, no tsconfig path remains, `bun.lock` re-resolved, `laya-mlx-process-executor-only` removed (four rules remain). |
-| R8 | MET | ai-decision manifest names no laya/mlx package; `packages/ai-decision/src/index.ts:23` exports the laya module. |
+| R1 | MET | `packages/ai-decision/src/providers/laya.ts:16-62`; `packages/ai-decision/tests/providers/laya.test.ts:37` exercises the structural predictor through the public maker. Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0125-verify-answer.txt` line 1 onward and `.spur/run/0125-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
+| R2 | MET | `packages/ai-decision/src/providers/laya.ts:65-113`; `packages/ai-decision/tests/providers/laya.test.ts:101-129` checks instruction fallbacks, criteria and null state. |
+| R3 | MET | `packages/ai-decision/src/providers/laya.ts:120-190`; `packages/ai-decision/tests/providers/laya.test.ts:61-89` verifies all three mapped answers. The Solution documents score expectation to rubric-category conversion; missing and wrong-type replies are rejected. |
+| R4 | MET | `packages/ai-decision/src/providers/laya.ts:254-257`; `packages/ai-decision/tests/providers/laya.test.ts:131` verifies optional served-model metadata. |
+| R5 | MET | `packages/ai-decision/src/providers/laya.ts:198-204,227-235`; `packages/ai-decision/tests/providers/laya.test.ts:147-184` covers invalid agents and predictor rejections with cause. |
+| R6 | MET | `packages/ai-decision/tests/fixtures/laya-ts-v0.5.12-system-one.json:1-29`; `packages/ai-decision/tests/providers/laya.test.ts:91` verifies within-tolerance probabilities remain unchanged. |
+| R7 | MET | `.spur/rules/typescript/decision-boundaries.yaml:1`; static audit confirms laya-mlx and its lock/config entries, including the obsolete dependency, absent; rule fixture hashes pass. |
+| R8 | MET | `packages/ai-decision/package.json:53-59`, `packages/ai-decision/src/index.ts:25`; no Laya/MLX dependency, barrel export and build pass. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 — laya-local adapts a caller-supplied laya-ts agent through a structural predict port | MET | test | `providers/laya.ts:49,196`; `tests/providers/laya.test.ts` through `createDecisionMaker` and the recorded v0.5.12 fixture; `bun run spur-check` green |
+| AC1 — laya-local adapts a caller-supplied laya-ts agent through a structural predict port | MET | test | `packages/ai-decision/src/providers/laya.ts:16-62`; `packages/ai-decision/tests/providers/laya.test.ts:37` exercises the structural predictor through the public maker. `packages/ai-decision/src/providers/laya.ts:120-190`; `packages/ai-decision/tests/providers/laya.test.ts:61-89` verifies all three mapped answers. The Solution documents score expectation to rubric-category conversion; missing and wrong-type replies are rejected. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

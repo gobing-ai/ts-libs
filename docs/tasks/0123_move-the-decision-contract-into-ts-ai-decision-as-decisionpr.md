@@ -4,7 +4,7 @@ name: Move the decision contract into ts-ai-decision as DecisionProvider
 status: done
 template: feature-impl
 created_at: 2026-12-02T19:56:58.313Z
-updated_at: "2026-12-02T23:01:56.392Z"
+updated_at: "2026-12-03T03:04:29.703Z"
 feature_id: O4
 priority: P1
 tags:
@@ -241,23 +241,23 @@ rule-fixture pairs) and `bun run build` green for all 12 packages.
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | `packages/ai-decision/src/contract/{types,decision-maker,errors,validation,sampled-driver}.ts` (git mv), re-exported with `export *` from `packages/ai-decision/src/index.ts:1-5`; `packages/ai-runner/src/index.ts` carries no decision export and `src/decision/` is gone. |
-| R2 | MET | `packages/ai-decision/src/contract/types.ts:114` (`DecisionProvider`), `:142` (deprecated `DecisionDriver` alias, same shape). |
-| R3 | MET | `packages/ai-decision/src/contract/decision-maker.ts:81,84` (provider wins; neither → `DecisionConfigError(_, 'provider')`), `:52-58` (options reduced to the two seams). `DecisionBackend`, `resolveApiKey`, `resolveTypesafeDriver`, `resolveLayaDriver`, `resolveFmDriver` deleted; `// @ts-expect-error` covers the removed `backend` field. |
-| R4 | MET | `providers/typesafe.ts:68,265`, `providers/llm-agent.ts:161` — new names plus deprecated aliases; alias identity asserted in `tests/providers/typesafe.test.ts`. |
-| R5 | MET | `packages/ai-runner/src/index.ts` has zero decision symbols; `packages/ai-runner/tsconfig.json` paths name neither `ts-ai-decision` nor `ts-decision-fm`. |
-| R6 | MET | `providers/fm/{driver,fm-process}.ts` + `tests/providers/fm/**`; `git ls-files packages/decision-fm` → 0 files; dependency, both tsconfig path sets, `bun.lock` entry, fixtures and hashes cleaned; `FmProviderOptions`/`FmDecisionProvider` with deprecated aliases (`driver.ts:173`). |
-| R7 | MET | `resolveBundledLayaDriver`/`LayaLocalDriverOptions`/the optionalDependency and `tests/laya-optional.test.ts` removed; `registry.ts:79` throws `DecisionConfigError(_, 'laya-local agent')`; the interim chain test records `no-backend` and advances to `llm-agent`. |
-| R8 | MET | `decision-clef/src/driver.ts:15`, `decision-gemini/src/driver.ts`, `decision-openai/src/driver.ts`, `laya-mlx/src/driver.ts:18` import `@gobing-ai/ts-ai-decision` with `workspace:*` + tsconfig paths; suites green. |
-| R9 | MET | `decision-boundaries.yaml` — eight rules deleted, `decision-fm-process-executor-only` re-scoped (`:68`), typesafe-SDK exclude widened (`:23`); fixtures 2 fire / 2 pass with regenerated hashes; `scripts/verify-rule-fixtures.ts:69-70`; laya assertion removed from `scripts/tests/release.test.ts`. |
-| R10 | MET | `hub.ts:2-4` and catalog/params/types/schema import the contract locally; hub/registry suites pass with import-path changes only. |
+| R1 | MET | `packages/ai-decision/src/index.ts:2-6` exports the five contract modules; consolidation commit 717b9fdb preserves the moves; static-audit.log confirms export ownership. Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0123-verify-answer.txt` line 1 onward and `.spur/run/0123-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
+| R2 | MET | `packages/ai-decision/src/contract/types.ts:114-142` defines the provider and deprecated identical alias; contract typechecks and tests pass. |
+| R3 | MET | `packages/ai-decision/src/contract/decision-maker.ts:60-87`; `packages/ai-decision/tests/contract/decision-maker.test.ts:84-101` checks precedence and missing-provider configuration error. |
+| R4 | MET | `packages/ai-decision/src/providers/typesafe.ts:68` and `packages/ai-decision/src/providers/llm-agent.ts:161` retain factory aliases; moved provider suites pass. |
+| R5 | MET | `packages/ai-runner/tsconfig.json:4-13` contains no decision paths; static-audit.log confirms the old directory and runner exports are absent. |
+| R6 | MET | `packages/ai-decision/src/providers/fm/driver.ts:64-179`; `packages/ai-decision/tests/providers/fm/parity.test.ts:173` preserves recorded sampling behavior; static audit confirms retired manifest/lock entries absent. |
+| R7 | MET | `packages/ai-decision/src/registry.ts:121-126`: the bridge and optional dependency are gone; temporary missing-agent behavior has been superseded by 0125, with equivalent no-backend behavior when no agent is supplied (`packages/ai-decision/tests/hub.test.ts:1700`). |
+| R8 | MET | `packages/ai-decision/src/providers/clef.ts:10-12` uses local contract imports; interim standalone package imports were superseded by their removal in 0124/0125. Consolidation rename history and static audit show a single owner. |
+| R9 | MET | `.spur/rules/typescript/decision-boundaries.yaml:11-69`; `scripts/verify-rule-fixtures.ts:66`; both rule presets and all fixture pairs pass. Remaining retired-package manifest rules were subsequently deleted with those packages. |
+| R10 | MET | `packages/ai-decision/src/hub.ts:1-8`, `packages/ai-decision/src/catalog.ts:3`, `packages/ai-decision/src/registry.ts:1-3` import locally; hub and registry suites pass in the full gate. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 — ts-ai-decision exports the full DecisionMaker contract and ts-ai-runner exports none of it | MET | command | `bun run spur-check` (typecheck `@gobing-ai/ts-ai-runner` + `@gobing-ai/ts-ai-decision`, 3276 tests green); `packages/ai-decision/src/index.ts:1-5` re-exports the contract while `packages/ai-runner/src/index.ts` exports no decision symbol |
-| AC2 — DecisionProvider is the one seam every decision model implements, with a deprecated DecisionDriver alias | MET | test | `contract/types.ts:114-142`; provider-wins test in `tests/contract/decision-maker.test.ts` |
-| AC3 — llm-agent turns any installed coding agent, including fm, into a sampled decision provider | MET | test | `providers/llm-agent.ts`; `tests/providers/llm-agent.test.ts` |
-| AC4 — fm-local keeps schema-constrained answers from fm respond --schema | MET | test | `providers/fm/driver.ts` (`buildEnumSchema` per ask); `tests/providers/fm/{driver,parity}.test.ts` |
+| AC1 — ts-ai-decision exports the full DecisionMaker contract and ts-ai-runner exports none of it | MET | test | `packages/ai-decision/src/index.ts:2-6` exports the five contract modules; consolidation commit 717b9fdb preserves the moves; static-audit.log confirms export ownership. |
+| AC2 — DecisionProvider is the one seam every decision model implements, with a deprecated DecisionDriver alias | MET | test | `packages/ai-decision/src/contract/types.ts:114-142` defines the provider and deprecated identical alias; contract typechecks and tests pass. `packages/ai-decision/tests/contract/decision-maker.test.ts:84`. |
+| AC3 — llm-agent turns any installed coding agent, including fm, into a sampled decision provider | MET | test | `packages/ai-decision/tests/providers/llm-agent.test.ts:125-301` covers sampled agent outputs, failures, model propagation and transcript parity. |
+| AC4 — fm-local keeps schema-constrained answers from fm respond --schema | MET | test | `packages/ai-decision/src/providers/fm/driver.ts:64-179`; `packages/ai-decision/tests/providers/fm/parity.test.ts:173` preserves recorded sampling behavior; static audit confirms retired manifest/lock entries absent. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

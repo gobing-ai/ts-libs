@@ -4,7 +4,7 @@ name: Retire the five per-backend decision packages and record the 0.9.0 migrati
 status: done
 template: feature-impl
 created_at: 2026-12-02T19:56:58.317Z
-updated_at: "2026-12-03T00:29:34.911Z"
+updated_at: "2026-12-03T03:04:37.966Z"
 feature_id: O4
 priority: P1
 tags:
@@ -172,6 +172,13 @@ satellites, and `docs/04_DESIGN.md` rows describing what is superseded.
 60/60 rule-fixture pairs incl. the changelog-claim-citation rule) and `bun run build` green for all 10
 packages.
 
+Verification fix pass (0123–0130 batch): corrected the consolidation's stale not-built banner,
+catalog provider construction/options and eight-name registry examples, and the agent satellite's
+registry configuration. Labeled the original DecisionMaker design and TypeSafe relocation table as
+historical, with current-surface pointers; aligned the design index. The Kev README now correctly
+says that leaving autoStart unset performs no lifecycle probe. Fresh spur-check and build pass;
+full evidence is in `.spur/run/0127-verify-answer.txt` and `.spur/run/0127-verdict.json` (line 1 onward).
+
 ### Testing
 
 **Pipeline verify results**
@@ -180,18 +187,18 @@ packages.
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | `packages/` holds exactly 10 entries and none of the five retired packages; `bun.lock` names none of them nor `@johnhenry/laya`; the correction-8 sweep returns only the intentional historical classes (dated plans, superseded satellites, ADR bodies, generated feature/design rows). |
-| R2 | MET | `AGENTS.md:19` adds the `ts-ai-decision` row (five retired rows gone); `README.md` graph and blurbs describe the 10-package shape. |
-| R3 | MET | `docs/00_ADR.md`: ADR-043/044/045 `Accepted (built)`; dated `Superseded in part by …` lines under ADR-027/028/029/037/039/041/042; bodies untouched. |
-| R4 | MET | `docs/03_ARCHITECTURE.md:17` new decision-plane section, retired package sections removed; `docs/04_DESIGN.md:26-34` rows flipped; consolidation satellite `built`; four satellites `superseded` + pointer; three live satellites updated in place; features regenerated. |
-| R5 | MET | `packages/ai-decision/README.md` (contract, eight built-ins + env table, kev-local, laya-local, registry, extension point, TypeSafe provider) and `packages/ai-runner/README.md` (pointer + agent seam). |
-| R6 | MET | `CHANGELOG.md` 0.9.0 with the breaking migration table, upstream versions and citations; no manifest touched. |
-| R7 | MET | `bun run spur-check` clean (both rule presets, 60/60 fixture pairs) and `bun run build` green; `git status` limited to this task's files. |
+| R1 | MET | `packages/ai-decision/package.json:53-59`; static-audit.log verifies exactly ten workspace packages and no retired package or old dependency in manifests, paths or lockfile. Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0127-verify-answer.txt` line 1 onward and `.spur/run/0127-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
+| R2 | MET | `AGENTS.md:20-36`, `README.md:66` describe one decision plane and the eight providers; retired standalone package rows are absent. |
+| R3 | MET | `docs/00_ADR.md:918-967` records built ADR-043/044/045 and dated supersession notes; original ADR bodies remain historical. |
+| R4 | MET | `docs/03_ARCHITECTURE.md:17-50`, `docs/04_DESIGN.md:25-34`, `docs/design/ai-decision-consolidation.md:3-11`, `docs/design/ai-decision-catalog.md:24-31` describe built ownership. Fixed stale catalog options, agent registry examples and original-design labeling; superseded satellites retain history. |
+| R5 | MET | `packages/ai-decision/README.md:23-97` documents built-ins, env and local setup; `packages/ai-runner/README.md:750` points to the new owner. |
+| R6 | MET | `CHANGELOG.md:11-69` contains the breaking migration table and historical upstream-version record. Workspace manifests remain at the existing version; no release mutation performed. |
+| R7 | MET | Fresh bun run spur-check and bun run build logs under verification run `.spur/run/verify-0123-0130` lines 1 onward; git diff --check is clean and changes are scoped to this batch. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 — The five per-backend packages are retired from the workspace | MET | command | `bun run spur-check`/`bun run build` over 10 packages; `ls packages`; clean `bun.lock` grep; AGENTS.md/README tables |
-| AC2 — ADRs and docs record the consolidation with migration notes | MET | command | `bun run spur-check` green (incl. the changelog-claim-citation rule over the 0.9.0 section); ADR built statuses + dated superseded lines; 03 decision-plane section; 04 index rows |
+| AC1 — The five per-backend packages are retired from the workspace | MET | command | `packages/ai-decision/package.json:53-59`; static-audit.log verifies exactly ten workspace packages and no retired package or old dependency in manifests, paths or lockfile. |
+| AC2 — ADRs and docs record the consolidation with migration notes | MET | command | `docs/00_ADR.md:918-967` records built ADR-043/044/045 and dated supersession notes; original ADR bodies remain historical. `docs/03_ARCHITECTURE.md:17-50`, `docs/04_DESIGN.md:25-34`, `docs/design/ai-decision-consolidation.md:3-11`, `docs/design/ai-decision-catalog.md:24-31` describe built ownership. Fixed stale catalog options, agent registry examples and original-design labeling; superseded satellites retain history. Static audit and changelog rule pass. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

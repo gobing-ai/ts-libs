@@ -2,11 +2,11 @@
 schema_version: 1
 id: "O4"
 name: "Consolidate decision contract and providers into ts-ai-decision"
-status: active
+status: done
 priority: P2
 tags: []
 created_at: "2026-12-02T19:52:27.859Z"
-updated_at: "2026-12-02T23:01:55.989Z"
+updated_at: "2026-12-03T03:14:20.945Z"
 ---
 
 # O4: Consolidate decision contract and providers into ts-ai-decision
@@ -137,7 +137,7 @@ Feature: Consolidate decision contract and providers into ts-ai-decision
 | --- | ---- | ------ |
 | 0123 | Move the decision contract into ts-ai-decision as DecisionProvider | done |
 | 0124 | Embed hosted Clef, Gemini and OpenAI providers in ts-ai-decision | done |
-| 0127 | Retire the five per-backend decision packages and record the 0.9.0 migration | todo |
+| 0127 | Retire the five per-backend decision packages and record the 0.9.0 migration | done |
 | 0125 | Embed fm-local and laya-local providers in ts-ai-decision | done |
 | 0126 | Register eight lazy built-in providers including kev-local | done |
 <!-- END AUTO-GENERATED -->
@@ -147,4 +147,6 @@ Feature: Consolidate decision contract and providers into ts-ai-decision
 ## History
 
 - 2026-12-02T23:01:55.989Z backlog → active (system)
+- 2026-12-03T03:14:20.580Z active → verifying (system)
+- 2026-12-03T03:14:20.945Z verifying → done (system)
 

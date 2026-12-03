@@ -154,16 +154,18 @@ calibrated. Consumers that need graded confidence should prefer a probability-na
 
 ## Registry
 
-`DecisionMakerRegistry` built-ins become `typesafe`, `fm-local`, `laya-local`, `llm-agent`.
-`BuiltinMakerOptions.driverOptions` gains `'llm-agent'?: AgentDriverOptions`. Registration stays lazy:
+`DecisionMakerRegistry` registers `typesafe`, `kev-local`, `llm-agent`, `fm-local`, `laya-local`,
+`clef`, `gemini`, `openai`, in that order. Configure the agent through
+`BuiltinMakerOptions.providerOptions['llm-agent']` (`AgentProviderOptions`). Registration stays lazy:
 `names()`/`has()` construct nothing; detection runs on the first `ask`, so an unavailable agent
-surfaces through `DecisionHub.decide` as the declared fallback (`reason: 'no-backend'`, `hub.ts:335`). Consumers register
-more instances under their own names, e.g. `registry.register('llm-haiku', () => createDecisionMaker({ driver: createAgentDriver({ agent: 'claude', model: 'haiku' }) }))`.
+surfaces through `DecisionHub.decide` as the declared fallback (`reason: 'error'` for a detection failure inside `ask`). Consumers register
+more instances under their own names, e.g. `registry.register('llm-haiku', () => createDecisionMaker({ provider: createAgentProvider({ agent: 'claude', model: 'haiku' }) }))`.
 
 ## TypeSafe relocation
 
-Built in task 0116 (2026-10-19): the table is the shipped state, and the two type adaptations the
-0.7.0 upgrade forced are recorded under § SDK 0.7.0 upgrade.
+Historical task 0116 state (2026-10-19), superseded by ADR-043: the current provider lives at
+`packages/ai-decision/src/providers/typesafe.ts`; ai-runner has no decision bridge or `resolveApiKey`.
+The 0.7.0 type adaptations are recorded under § SDK 0.7.0 upgrade.
 
 | Item | Before | After |
 |------|--------|-------|

@@ -1,5 +1,10 @@
 # DecisionMaker
 
+> **Historical ADR-026 design:** the original layout and signatures below are superseded by
+> [ADR-043 consolidation](ai-decision-consolidation.md). The current contract lives in
+> `packages/ai-decision/src/contract/`; see the [ai-decision README](../../packages/ai-decision/README.md)
+> for its providers and construction options.
+
 Provider-neutral structured-decision surface in `@gobing-ai/ts-ai-runner`. Callers get typed
 judgments — a selected label, a rubric score, or a yes-probability — instead of free
 text they must parse. The only current backend driver wraps `@typesafe-ai/sdk` (TypeSafe AI's Jev /

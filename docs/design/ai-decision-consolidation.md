@@ -8,7 +8,7 @@ feature: O4
 
 # Decision Contract and Providers Consolidated into `ts-ai-decision`
 
-(accepted design — ADR-043/ADR-044/ADR-045; not yet built.) Feature O4. Target release: lockstep `0.9.0`
+(built 2026-12-02 — ADR-043/ADR-044/ADR-045.) Feature O4. Target release: lockstep `0.9.0`
 (breaking).
 
 ## Package graph after consolidation

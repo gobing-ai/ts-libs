@@ -4,7 +4,7 @@ name: Add startKevServer with readiness wait and contained dispose
 status: done
 template: feature-impl
 created_at: 2026-12-02T21:01:32.184Z
-updated_at: "2026-12-03T01:23:47.956Z"
+updated_at: "2026-12-03T03:04:39.598Z"
 feature_id: O5
 priority: P2
 tags:
@@ -167,6 +167,18 @@ presets, 60/60 rule-fixture pairs) and `bun run build` green for all 10 packages
 `.spur/run/0128-kev-server-e2e.json` records both executed rows (`stub-uv`, `real-uv`) with
 `pidAliveAfterDispose: false` and `grandchildAliveAfterDispose: false`.
 
+Verification fix pass: a hung HTTP probe previously bypassed the readiness deadline and child-exit
+handling. Added regression cases before changing the helper (red log: two failures), then replaced
+the clock comparison with one timer covering the reuse probe and readiness polling. Timeout and
+child exit interrupt and abort an in-flight probe; final cleanup clears the timer. The deadline
+disposes the owned child before rejection. The focused suite has 39 passing tests; the complete
+spur-check has 3,246 passing tests and zero failures, and the ten-package build passes.
+
+Artifacts: `.spur/run/verify-0123-0130/kev-regression-red.log` and `kev-regression-green.log` (line 1 onward),
+`.spur/run/0128-verify-answer.txt` and `.spur/run/0128-verdict.json` (line 1 onward), and the refreshed
+`.spur/run/0128-kev-server-e2e.json:1-24`. Both stub-uv and real-uv E2E rows show no surviving process;
+the real-uv row also shows no surviving grandchild. The documented SIGKILL-only ceiling remains.
+
 ### Testing
 
 **Pipeline verify results**
@@ -175,24 +187,24 @@ presets, 60/60 rule-fixture pairs) and `bun run build` green for all 10 packages
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | packages/ai-decision/src/providers/kev-server.ts:21 KevServerOptions, :53 KevServerHandle, :84 startKevServer with the documented defaults; exported from packages/ai-decision/src/index.ts:24 |
-| R2 | MET | kev-server.ts:139-162 the only spawn is executor.runStreaming with args ['run','--extra','serve','python','-m','kev.serve','--run',run,'--fallback',run,'--host',host,'--port',port], cwd kevDir, label 'kev.serve'; default executor new NodeProcessExecutor(); KEV_API_KEY added only for a non-'local' key (tests/providers/kev-server.test.ts argv + env cases); no node:child_process/Bun.spawn/process.env in the package |
-| R3 | MET | kev-server.ts:114-124 GET /v1/models probe, :234-256 readiness loop with retried rejected/non-200 polls, early exit -> DecisionConnectionError('kev.serve exited (<code>) before ready: <tail>') and deadline -> dispose then DecisionConnectionError('kev.serve not ready after <ms> ms: <tail>'); one deadline (no per-poll timer); unit cases cover all three outcomes |
-| R4 | MET | kev-server.ts:169-201 both streams drained to EOF into one line ring capped at outputLines with oldest dropped, output() returns a copy, drain errors swallowed; unit case asserts 50 lines -> 5 kept with the copy isolated, and the stub-uv E2E drains ~1 MB into a 20-line ring |
-| R5 | MET | kev-server.ts:111-113 kevDir + pyproject.toml guard through fileSystem.exists before any probe or spawn; unit case asserts DecisionConfigError variable 'kevDir' with zero probes and zero spawns |
-| R6 | MET | kev-server.ts:126-136 one probe before spawn; on 200 returns { reused: true, pid: null, exited: <never settles>, output: () => [], dispose: no-op }; unit case asserts reuse with zero runStreaming calls |
-| R7 | MET | kev-server.ts:203-231 dispose returns early once exited, else SIGTERM -> race exited against killGraceMs -> SIGKILL -> await exited, memoised, never throws; unit cases cover the SIGTERM/SIGKILL order, memoisation, and the exited no-op |
-| R8 | MET | kev-server.ts:209-211 ponytail comment states the SIGKILL ceiling (only the uv pid; a python grandchild can survive a stuck SIGTERM) with the process-group upgrade named; docs/design/kev-server-lifecycle.md:68-72 documents it; containment proven by the executed real-uv E2E row (pidAliveAfterDispose false, grandchildAliveAfterDispose false in .spur/run/0128-kev-server-e2e.json) |
-| R9 | MET | packages/ai-decision/src/index.ts:24 `export * from './providers/kev-server'` makes `startKevServer`, `KevServerOptions` and `KevServerHandle` main-barrel exports (asserted by the test imports from `../../src`) |
+| R1 | MET | `packages/ai-decision/src/providers/kev-server.ts:21-102` exposes the specified options and defaults; provider tests and process E2E pass. Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0128-verify-answer.txt` line 1 onward and `.spur/run/0128-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
+| R2 | MET | `packages/ai-decision/src/providers/kev-server.ts:148-177`; `packages/ai-decision/tests/providers/kev-server.test.ts:77-132` verifies exact ProcessExecutor argv, cwd, env and overrides. |
+| R3 | MET | `packages/ai-decision/src/providers/kev-server.ts:108-140,249-267`; `packages/ai-decision/tests/providers/kev-server.test.ts:133-171,188-237` verifies readiness, early exit, timeout and hung probes. Two new regression cases failed before the fix and now pass; one timer and abort signal cover all probes. |
+| R4 | MET | `packages/ai-decision/src/providers/kev-server.ts:181-210`; `packages/ai-decision/tests/providers/kev-server.test.ts:268` and process E2E exercise immediate drain and oldest-dropped ring copies. |
+| R5 | MET | `packages/ai-decision/src/providers/kev-server.ts:103-106`; `packages/ai-decision/tests/providers/kev-server.test.ts:171` verifies invalid checkout before probes or spawns. |
+| R6 | MET | `packages/ai-decision/src/providers/kev-server.ts:140-147`; `packages/ai-decision/tests/providers/kev-server.test.ts:238` verifies reuse, null pid and no-op dispose. |
+| R7 | MET | `packages/ai-decision/src/providers/kev-server.ts:222-247`; `packages/ai-decision/tests/providers/kev-server.test.ts:248` exercises escalation, repeated/concurrent disposal and exited-child no-op. |
+| R8 | MET | `packages/ai-decision/tests/kev-server.e2e.test.ts:115-145` runs real uv containment; verification run `.spur/run/0128-kev-server-e2e.json` lines 1-24 records no surviving parent or grandchild. SIGKILL-only containment remains the explicitly accepted ADR-046 ceiling (`docs/design/kev-server-lifecycle.md:65-73`). |
+| R9 | MET | `packages/ai-decision/src/index.ts:24` exports the lifecycle surface; typecheck, build and static export audit pass. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 — startKevServer spawns kev.serve through ProcessExecutor and resolves once /v1/models answers | MET | test | packages/ai-decision/tests/providers/kev-server.test.ts (argv/cwd/env, readiness after a rejected and a 503 poll) and packages/ai-decision/tests/kev-server.e2e.test.ts stub-uv case through a real NodeProcessExecutor |
-| AC2 — early exit or readiness timeout fails with DecisionConnectionError and leaves no child running | MET | test | providers/kev-server.ts:234-256; unit cases 'early exit rejects with the tail' and 'the deadline disposes (SIGTERM) before rejecting' |
-| AC3 — dispose stops the server with SIGTERM then SIGKILL, idempotently, without orphaning the python child | MET | test | providers/kev-server.ts:203-231; unit escalation/memoisation cases plus the executed real-uv E2E containment row |
-| AC4 — server output is drained into a bounded buffer | MET | test | providers/kev-server.ts:169-201; unit ring case (50 -> 5) and the stub-uv E2E (~1 MB -> <= 20 lines) |
-| AC5 — misconfiguration is rejected before any spawn | MET | test | providers/kev-server.ts:111-113; unit case asserting DecisionConfigError with zero probes and zero spawns |
-| AC6 — an already-running server at baseURL is reused instead of spawned | MET | test | providers/kev-server.ts:126-136; unit reuse case asserting handle shape and zero runStreaming calls |
+| AC1 — startKevServer spawns kev.serve through ProcessExecutor and resolves once /v1/models answers | MET | test | `packages/ai-decision/src/providers/kev-server.ts:148-177`; `packages/ai-decision/tests/providers/kev-server.test.ts:77-132` verifies exact ProcessExecutor argv, cwd, env and overrides. |
+| AC2 — Early exit or readiness timeout fails with DecisionConnectionError and leaves no child running | MET | test | `packages/ai-decision/src/providers/kev-server.ts:108-140,249-267`; `packages/ai-decision/tests/providers/kev-server.test.ts:133-171,188-237` verifies readiness, early exit, timeout and hung probes. Two new regression cases failed before the fix and now pass; one timer and abort signal cover all probes. |
+| AC3 — dispose stops the server with SIGTERM then SIGKILL, idempotently, without orphaning the python child | MET | test | `packages/ai-decision/src/providers/kev-server.ts:222-247`; `packages/ai-decision/tests/providers/kev-server.test.ts:248` exercises escalation, repeated/concurrent disposal and exited-child no-op. `packages/ai-decision/tests/kev-server.e2e.test.ts:115-145` runs real uv containment; verification run `.spur/run/0128-kev-server-e2e.json` lines 1-24 records no surviving parent or grandchild. SIGKILL-only containment remains the explicitly accepted ADR-046 ceiling (`docs/design/kev-server-lifecycle.md:65-73`). |
+| AC4 — Server output is drained into a bounded buffer so a chatty server never blocks | MET | test | `packages/ai-decision/src/providers/kev-server.ts:181-210`; `packages/ai-decision/tests/providers/kev-server.test.ts:268` and process E2E exercise immediate drain and oldest-dropped ring copies. |
+| AC5 — Misconfiguration is rejected before any spawn | MET | test | `packages/ai-decision/src/providers/kev-server.ts:103-106`; `packages/ai-decision/tests/providers/kev-server.test.ts:171` verifies invalid checkout before probes or spawns. |
+| AC6 — An already-running server at baseURL is reused instead of spawned | MET | test | `packages/ai-decision/src/providers/kev-server.ts:140-147`; `packages/ai-decision/tests/providers/kev-server.test.ts:238` verifies reuse, null pid and no-op dispose. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

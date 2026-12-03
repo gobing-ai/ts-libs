@@ -78,7 +78,7 @@ await maker.dispose?.();                            // stops it (SIGTERM, then S
 | Already running | A server that answers `GET /v1/models` is reused: nothing is spawned, `pid` is `null`, `dispose` is a no-op |
 | Shutdown | `maker.dispose()` awaits the full stop (SIGTERM, then SIGKILL after `killGraceMs`). SIGKILL reaches only the `uv` pid, so a python grandchild can outlive a server that ignores SIGTERM — the known ceiling; a process-group option on `runStreaming` is the upgrade |
 | Failure | A refused connection is a `DecisionConnectionError`, which the hub reports as `reason: 'no-backend'`, so a chain such as `[kev-local, llm-agent]` advances |
-| Production | Prefer a caller-managed server (launchd/systemd) and leave `autoStart` unset: the library then never spawns, probes only for reuse, and owns no process |
+| Production | Prefer a caller-managed server (launchd/systemd) and leave `autoStart` unset: the library then never spawns or probes and owns no process |
 
 ### laya-local
 

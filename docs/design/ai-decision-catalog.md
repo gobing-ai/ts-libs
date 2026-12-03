@@ -4,7 +4,7 @@ Declarative layer over the `DecisionMaker`/`DecisionProvider` contract in `@gobi
 ([decision-maker.md](decision-maker.md)). A YAML **catalog** declares named, static decision points
 whose shape follows TypeSafe AI's Jev question spec (`type` / `instructions` / `criteria`); a
 **`DecisionHub`** loads catalogs and serves `decide(id, input)` with a fallback-guaranteed answer.
-A **`DecisionMakerRegistry`** maps maker names to `DecisionMaker`s. It comes with the three bundled
+A **`DecisionMakerRegistry`** maps maker names to `DecisionMaker`s. It comes with the eight bundled
 makers, consumers can register their own, and any decision can be routed to a maker by name.
 Status: built 2026-10-03 — ADR-033.
 
@@ -22,12 +22,12 @@ Feature: [N](../features/N_declarative-ai-decision-catalog-and-hub-in-ts-ai-deci
 | Exports | `.`, `./schemas/*` and `./package.json`. ts-runtime resolves a `$schema` package specifier through `<pkg>/package.json`, which Bun allows without an export but Node's `require.resolve` rejects (`ERR_PACKAGE_PATH_NOT_EXPORTED`). `./schemas/*` lets editors and other standard resolvers reach the schema directly. rule-engine got the same two exports. |
 
 The bundled makers are registered by default under their `BUILTIN_MAKER_NAMES` names
-(§ Maker registry). The registry builds `fm-local` from its direct dependency `createFmDriver`.
-It builds `laya-local` by dynamically importing `createLayaDriver` from the optional dependency
-a caller-loaded laya-ts agent (`createLayaProvider`). Each is passed as `createDecisionMaker({ provider })`.
-The edge is ai-decision → driver → ai-runner, which ADR-028 allows. Importing `ts-ai-decision`
-loads no MLX package. A missing agent throws `DecisionConfigError` with variable `agent`. Driver modules spawn nothing at import time; platform checks run at driver
-construction. A missing module or a construction failure becomes a `no-backend` fallback.
+(§ Maker registry). Each embedded factory builds a provider passed to `createDecisionMaker({ provider })`.
+The `laya-local` provider requires a caller-loaded laya-ts agent; a missing agent throws
+`DecisionConfigError` with variable `agent`. Only `llm-agent` depends on ai-runner's coding-agent
+surface. Provider modules spawn nothing at import time; platform checks run at construction.
+A construction failure becomes a `no-backend` fallback. See
+[consolidation](ai-decision-consolidation.md) for the provider options and dependency boundaries.
 
 Catalog files are **YAML only** (`.yaml` / `.yml`), so authors can comment decisions. The loader
 rejects other extensions. Parsing and `$schema` validation reuse `ts-runtime`'s
@@ -41,7 +41,7 @@ YAML dependency and no platform-API import.
 $schema: "@gobing-ai/ts-ai-decision/schemas/decision-catalog.schema.json"
 version: 1
 defaults:                       # optional; every key optional
-  maker: typesafe               # a registered maker name (built-ins: typesafe | fm-local | laya-local | llm-agent)
+  maker: typesafe               # a registered maker name; see BUILTIN_MAKER_NAMES
   model: jev-latest             # forwarded as the ask-level model; omit for the backend default
   minConfidence: 0.7            # 0..1; package default 0.7 when absent everywhere
 
@@ -211,14 +211,14 @@ export interface CatalogLoadOptions {
 export type MakerSource = DecisionMaker | (() => DecisionMaker | Promise<DecisionMaker>);
 
 export interface BuiltinMakerOptions {
-    /** Forwarded to createDecisionMaker for every built-in (env, apiKey, baseURL, timeoutMs, ...). */
-    makerOptions?: Omit<DecisionMakerOptions, 'driver' | 'backend' | 'model'>;
-    /** Driver options for the bundled local drivers. */
-    driverOptions?: { 'fm-local'?: FmDriverOptions; 'laya-local'?: LayaLocalDriverOptions };
+    /** Typed per-name options; explicit values win over environment fallbacks. */
+    readonly providerOptions?: BuiltinProviderOptions;
+    /** Read lazily inside factories; defaults to getProcessEnv(). */
+    readonly env?: Record<string, string | undefined>;
 }
 
 export class DecisionMakerRegistry {
-    /** Pre-registers typesafe, fm-local and laya-local unless `builtins: false`. */
+    /** Pre-registers all eight BUILTIN_MAKER_NAMES unless `builtins: false`. */
     constructor(options?: { builtins?: BuiltinMakerOptions | false });
     register(name: string, source: MakerSource): this;   // DecisionRegistryError: bad name or already registered
     has(name: string): boolean;
@@ -288,10 +288,9 @@ const r2 = await hub.decide('category', { instructions: ticketText }, { maker: '
 - **Names** match `^[a-z][a-z0-9-]*$`. Registering a name twice throws `DecisionRegistryError`.
   To configure a built-in differently, pass `builtins` options or start from `builtins: false` and
   register your own.
-- **Built-ins:**
-  - `typesafe` → `createDecisionMaker({ backend: 'typesafe', ...makerOptions })`
-  - `fm-local` → `createDecisionMaker({ driver: createFmDriver(driverOptions['fm-local'] ?? {}), ...makerOptions })`
-  - `laya-local` → `createDecisionMaker({ provider: createLayaProvider(providerOptions['laya-local']) })`. The caller loads the laya-ts agent; a missing one is `DecisionConfigError`, variable `agent`.
+- **Built-ins:** `typesafe`, `kev-local`, `llm-agent`, `fm-local`, `laya-local`, `clef`, `gemini`,
+  `openai`, in that order. Each uses `createDecisionMaker({ provider })` over its embedded factory,
+  configured through `providerOptions[name]` and `env` (see [provider options](ai-decision-consolidation.md#registry-built-ins)).
 - **Laziness:** a factory runs on the first `resolve` and its maker is memoised. A failed factory is
   not memoised, so a later call retries. Registering never builds anything.
 - **Sharing:** one registry can back several hubs. The registry is generic and does not depend on

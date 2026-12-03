@@ -4,7 +4,7 @@ name: Wire kev-local autoStart into the registry and document ADR-046
 status: done
 template: feature-impl
 created_at: 2026-12-02T21:01:32.188Z
-updated_at: "2026-12-03T01:38:59.138Z"
+updated_at: "2026-12-03T03:04:41.249Z"
 feature_id: O5
 priority: P2
 tags:
@@ -128,6 +128,11 @@ documented and marked built.
 `setSystemTime`) would make the deadline unreachable. Normal operation is unaffected, and the registry
 suite deliberately avoids any timer/clock dependence.
 
+Batch re-verification: the earlier frozen-clock residual above is superseded by the 0128 fix pass.
+The helper now uses one readiness timer and aborts hung probes on timeout or child exit. Existing
+registry/autoStart tests pass in the complete 3,246-test gate; the ten-package build passes.
+Fresh evidence: `.spur/run/0129-verify-answer.txt` and `.spur/run/0129-verdict.json` (line 1 onward).
+
 ### Testing
 
 **Pipeline verify results**
@@ -136,18 +141,18 @@ suite deliberately avoids any timer/clock dependence.
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | `registry.ts:41` — `autoStart?: KevServerOptions` joined to `KevProviderOptions` for `kev-local`. |
-| R2 | MET | `registry.ts:97-117` — awaits `startKevServer`, rebuilds the provider on `server.baseURL`, and wraps `dispose` to await the provider then the server. |
-| R3 | MET | `registry.ts:99-101` — the no-`autoStart` branch never calls `startKevServer`; `baseURL` precedence unchanged; construction still effect-free. |
-| R4 | MET | Memoisation untouched; the concurrent case spawns once, the deterministic failure case yields `no-backend` then a fresh retry. |
-| R5 | MET | `registry.ts:110-112` passes the key into the child env as `KEV_API_KEY`, and the provider sends the same bearer. |
-| R6 | MET | `packages/ai-decision/README.md` § kev-local covers every required topic (autoStart, first-run cost, `uvPath`, reuse, dispose + ceiling, production shape). |
-| R7 | MET | ADR-046 `Accepted`; satellite `status: built` with the built line; `docs/04_DESIGN.md:34` built; ADR-045 amendment matches the shipped surface. |
+| R1 | MET | `packages/ai-decision/src/registry.ts:40-41` types the opt-in autoStart option; typecheck passes. Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0129-verify-answer.txt` line 1 onward and `.spur/run/0129-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
+| R2 | MET | `packages/ai-decision/src/registry.ts:96-118`, `packages/ai-decision/src/contract/decision-maker.ts:121-122`; `packages/ai-decision/tests/registry.test.ts:419` exercises start and awaited maker disposal. |
+| R3 | MET | `packages/ai-decision/src/registry.ts:86-101`; `packages/ai-decision/tests/registry.test.ts:431` verifies no autoStart spawn; env/explicit/default URL precedence is exercised by the existing registry and Kev tests. |
+| R4 | MET | `packages/ai-decision/src/registry.ts:186-211`; `packages/ai-decision/tests/registry.test.ts:438-477` verifies memoisation, failed-start hub fallback and fresh retry. |
+| R5 | MET | `packages/ai-decision/tests/registry.test.ts:479` verifies child KEV_API_KEY; `packages/ai-decision/tests/providers/kev.test.ts:44-63` verifies request bearer forwarding. |
+| R6 | MET | `packages/ai-decision/README.md:44-81` documents autoStart, sync/download budget, uvPath, reuse, awaited disposal, known orphan ceiling and caller-managed production alternative. |
+| R7 | MET | `docs/00_ADR.md:967-988`, `docs/design/kev-server-lifecycle.md:3-11`, `docs/04_DESIGN.md:34` match the opt-in built surface. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 — autoStart starts on first resolve and stops with the maker | MET | test | `registry.ts:97-117`; the five-case `kev-local autoStart` suite in `tests/registry.test.ts` |
-| AC2 — ADR-045 and the README record opt-in lifecycle ownership | MET | command | `bun run spur-check` green; README § kev-local; ADR-045 amendment + ADR-046 `Accepted` (`docs/00_ADR.md:971`); satellite `status: built` |
+| AC1 — kev-local autoStart starts the server on first resolve and stops it with the maker | MET | test | `packages/ai-decision/src/registry.ts:96-118`, `packages/ai-decision/src/contract/decision-maker.ts:121-122`; `packages/ai-decision/tests/registry.test.ts:419` exercises start and awaited maker disposal. `packages/ai-decision/src/registry.ts:186-211`; `packages/ai-decision/tests/registry.test.ts:438-477` verifies memoisation, failed-start hub fallback and fresh retry. |
+| AC2 — ADR-045 and the ai-decision README record opt-in lifecycle ownership | MET | command | `packages/ai-decision/README.md:44-81` documents autoStart, sync/download budget, uvPath, reuse, awaited disposal, known orphan ceiling and caller-managed production alternative. `docs/00_ADR.md:967-988`, `docs/design/kev-server-lifecycle.md:3-11`, `docs/04_DESIGN.md:34` match the opt-in built surface. Typecheck, build and static documentation review match. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

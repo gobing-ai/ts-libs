@@ -4,7 +4,7 @@ name: Register eight lazy built-in providers including kev-local
 status: done
 template: feature-impl
 created_at: 2026-12-02T19:56:58.317Z
-updated_at: "2026-12-03T00:18:51.611Z"
+updated_at: "2026-12-03T03:04:36.190Z"
 feature_id: O4
 priority: P1
 tags:
@@ -181,18 +181,18 @@ refused connection changes hub reason from `error` to `no-backend`.
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | `providers/kev.ts:31-45` wraps `createTypesafeProvider` with the local defaults and the `kev-local` name; per-call model wins (`tests/providers/kev.test.ts`). |
-| R2 | MET | `providers/typesafe.ts` maps `APIConnectionError` → `DecisionConnectionError`; `hub.ts:586-591` classifies it `no-backend`; the kev chain case records it. |
-| R3 | MET | `registry.ts:11-20` names tuple, `:64-124` eight lazy registrations; `tests/registry.test.ts` asserts order and no-construction-before-resolve. |
-| R4 | MET | `registry.ts:39-47` options shape; env read lazily inside factories; env fallback and explicit-wins covered. |
-| R5 | MET | `registry.ts:69-122` `DecisionConfigError('<name>: missing <ENV>', '<ENV>')`; `createLayaProvider` guards the agent; hub reads `no-backend`. |
-| R6 | MET | `tests/hub.test.ts` kev chain: both attempts recorded, fallback returned with llm-agent unavailable, llm-agent answer returned when it answers. |
-| R7 | MET | `src/index.ts` exports the kev and registry barrels. |
+| R1 | MET | `packages/ai-decision/src/providers/kev.ts:37-49`; `packages/ai-decision/tests/providers/kev.test.ts:30-63` checks defaults, explicit overrides, bearer and per-call model. Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0126-verify-answer.txt` line 1 onward and `.spur/run/0126-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
+| R2 | MET | `packages/ai-decision/src/hub.ts:587-598`; `packages/ai-decision/tests/providers/kev.test.ts:65` verifies refused connections map to DecisionConnectionError and hub no-backend. |
+| R3 | MET | `packages/ai-decision/src/registry.ts:22-31,85-145`; `packages/ai-decision/tests/registry.test.ts:48-89` verifies all eight names, order and construction laziness. |
+| R4 | MET | `packages/ai-decision/src/registry.ts:39-60,88-145`; `packages/ai-decision/tests/registry.test.ts:92` verifies provider options override injected env. |
+| R5 | MET | `packages/ai-decision/src/registry.ts:63-66,88-145`; `packages/ai-decision/tests/providers/kev.test.ts:76` and registry/hub tests verify missing credentials and agent fail as no-backend. |
+| R6 | MET | `packages/ai-decision/tests/hub.test.ts:1750-1823` exercises the real catalog/registry/hub chain for both all-unavailable fallback and successful llm-agent continuation. |
+| R7 | MET | `packages/ai-decision/src/index.ts:23,30` exports the Kev provider and built-in option types/constants; typecheck, build and export audit pass. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 — Every embedded provider is a named built-in maker that DecisionHub can chain | MET | test | `registry.ts:11-20,64-124`; `tests/registry.test.ts` + `tests/hub.test.ts`; `bun run spur-check` green |
-| AC2 — kev-local speaks the TypeSafe System One wire to a local Kev server | MET | test | `providers/kev.ts`; `tests/providers/kev.test.ts` (request shape, bearer, connection-error path) |
+| AC1 — Every embedded provider is a named built-in maker that DecisionHub can chain | MET | test | `packages/ai-decision/src/registry.ts:22-31,85-145`; `packages/ai-decision/tests/registry.test.ts:48-89` verifies all eight names, order and construction laziness. `packages/ai-decision/tests/hub.test.ts:1750-1823` exercises the real catalog/registry/hub chain for both all-unavailable fallback and successful llm-agent continuation. |
+| AC2 — kev-local speaks the TypeSafe System One wire to a local Kev server | MET | test | `packages/ai-decision/src/providers/kev.ts:37-49`; `packages/ai-decision/tests/providers/kev.test.ts:30-63` checks defaults, explicit overrides, bearer and per-call model. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

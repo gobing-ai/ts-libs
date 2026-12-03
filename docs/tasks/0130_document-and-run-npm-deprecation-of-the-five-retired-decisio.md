@@ -4,7 +4,7 @@ name: Document and run npm deprecation of the five retired decision packages
 status: wip
 template: feature-impl
 created_at: 2026-12-02T21:11:07.421Z
-updated_at: "2026-12-03T01:42:13.354Z"
+updated_at: "2026-12-03T03:04:59.660Z"
 feature_id: O6
 priority: P2
 tags:
@@ -125,9 +125,36 @@ section.
 **Gate.** `bun run spur-check` clean (both rule presets, 60/60 rule-fixture pairs, 3,244 tests) and
 `bun run build` green for all 10 packages.
 
+Batch re-verification: expanded the runbook to the five literal deprecation commands, five latest
+deprecation queries and all three staging-version queries. Added the official npm-deprecate source
+for prerelease-range behavior and reversible empty-message undo. Static command/citation inventory,
+both rule presets, all 60 fixture pairs, the complete 3,246-test gate and ten-package build pass.
+
+Fresh read-only npm checks still return E404 for the replacement version and the old latest version
+with no deprecated field for every retired package. Logs: `.spur/run/verify-0123-0130/npm-replacement.log`
+and `npm-{decision-fm,laya-mlx,decision-clef,decision-gemini,decision-openai}.json` (line 1 onward).
+No npm writes were performed. R3 remains PARTIAL and AC2 remains UNMET pending operator release and
+deprecation; task stays wip. Fresh answer/verdict: `.spur/run/0130-verify-answer.txt` and
+`.spur/run/0130-verdict.json` (line 1 onward).
+
 ### Testing
 
-<!-- Filled during verification: commands run, outcomes, coverage claim or N/A. -->
+**Pipeline verify results**
+
+- Verdict: FAIL (from verdict artifact)
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| R1 | MET | `docs/PACKAGE_RELEASE.md:191-284` now lists five deprecations, eight latest/staging checks, preconditions, 2FA/OTP and reversible undo. Static audit confirms the command inventory; npm range and undo semantics verified at https://docs.npmjs.com/cli/v11/commands/npm-deprecate/. Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0130-verify-answer.txt` line 1 onward and `.spur/run/0130-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
+| R2 | MET | `CHANGELOG.md:64-69` has the post-release deprecation bullet and exactly one PACKAGE_RELEASE source comment; static citation audit and rule gate pass. |
+| R3 | PARTIAL | `docs/PACKAGE_RELEASE.md:195-215` reserves writes for the operator. Read-only npm view of the replacement returns E404; all five retired latest versions remain the old version with no deprecation messages. Operator execution/output is absent; agent performed no npm writes. |
+
+| Acceptance Criteria | Status | Evidence Type | Evidence |
+|---------------------|--------|---------------|----------|
+| AC1 — PACKAGE_RELEASE.md documents a repeatable, reversible package retirement procedure | MET | command | `docs/PACKAGE_RELEASE.md:191-284` now lists five deprecations, eight latest/staging checks, preconditions, 2FA/OTP and reversible undo. Static audit confirms the command inventory; npm range and undo semantics verified at https://docs.npmjs.com/cli/v11/commands/npm-deprecate/. |
+| AC2 — Every retired decision package is deprecated on npm with a pointer to ts-ai-decision | UNMET | command | `docs/PACKAGE_RELEASE.md:195-215` reserves writes for the operator. Read-only npm view of the replacement returns E404; all five retired latest versions remain the old version with no deprecation messages. Operator execution/output is absent; agent performed no npm writes. |
+| AC3 — Deprecation is refused until its preconditions hold | MET | command | `docs/PACKAGE_RELEASE.md:198-215` explicitly gates every deprecation on the three preconditions; read-only npm replacement query returns E404 and no deprecation action was taken. |
+- Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review
 

@@ -237,17 +237,32 @@ One command per package, with the replacement factory named in the message:
 ```bash
 npm deprecate @gobing-ai/ts-decision-fm@"<=0.8.9" \
   "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createFmProvider). See CHANGELOG 0.9.0."
+npm deprecate @gobing-ai/ts-laya-mlx@"<=0.8.9" \
+  "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createLayaProvider). See CHANGELOG 0.9.0."
+npm deprecate @gobing-ai/ts-decision-clef@"<=0.8.9" \
+  "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createClefProvider). See CHANGELOG 0.9.0."
+npm deprecate @gobing-ai/ts-decision-gemini@"<=0.8.9" \
+  "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createGeminiProvider). See CHANGELOG 0.9.0."
+npm deprecate @gobing-ai/ts-decision-openai@"<=0.8.9" \
+  "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createOpenAIProvider). See CHANGELOG 0.9.0."
 ```
 
 `<=0.8.9` deliberately covers every published version, and npm resolves the range with
 `includePrerelease: true`, so the `0.0.0-stage` builds of `ts-decision-clef`, `ts-decision-gemini` and
-`ts-decision-openai` are deprecated by the same spec.
+`ts-decision-openai` are deprecated by the same spec
+([npm deprecate documentation](https://docs.npmjs.com/cli/v11/commands/npm-deprecate/)).
 
 ### 4. Verify
 
 ```bash
 npm view @gobing-ai/ts-decision-fm deprecated            # prints the message
+npm view @gobing-ai/ts-laya-mlx deprecated
+npm view @gobing-ai/ts-decision-clef deprecated
+npm view @gobing-ai/ts-decision-gemini deprecated
+npm view @gobing-ai/ts-decision-openai deprecated
 npm view @gobing-ai/ts-decision-clef@0.0.0-stage deprecated   # pre-release covered too
+npm view @gobing-ai/ts-decision-gemini@0.0.0-stage deprecated
+npm view @gobing-ai/ts-decision-openai@0.0.0-stage deprecated
 ```
 
 Deprecation does not hide the package from search or `npm install`; it prints the message on install.

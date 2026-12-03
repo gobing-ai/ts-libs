@@ -4,7 +4,7 @@ name: Embed hosted Clef, Gemini and OpenAI providers in ts-ai-decision
 status: done
 template: feature-impl
 created_at: 2026-12-02T19:56:58.316Z
-updated_at: "2026-12-02T23:25:18.069Z"
+updated_at: "2026-12-03T03:04:31.593Z"
 feature_id: O4
 priority: P1
 tags:
@@ -158,20 +158,20 @@ rule presets, 60/60 rule-fixture pairs) and `bun run build` green for all 11 pac
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | `providers/clef.ts:21` `CLEF_MODELS`, `:24` `ClefModel`, `:195` `createClefProvider`, `:31` `ClefProviderOptions`; default `clef-flash`; construction (`:222`) and per-call (`:246`) checks both read the tuple. |
-| R2 | MET | `providers/clef.ts:14-20` cites the Workers AI model page for `@cf/cloudflare/clef-omni`. |
-| R3 | MET | `providers/gemini.ts:208` (`createGeminiProvider`, `/v1beta/decisions`, `gemini-decision-1`), `providers/openai.ts:208` (`createOpenAIProvider`, `/v1/decisions`, `gpt-6-luna`); wire bodies unchanged. |
-| R4 | MET | `packages/ai-decision/package.json` adds `@gobing-ai/ts-infra` (`workspace:*`) and declares no vendor SDK. |
-| R5 | MET | Error mapping unchanged and asserted by `tests/providers/{clef,gemini,openai}.test.ts` (401/403, 429, timeout, malformed/wrong shape). |
-| R6 | MET | Provider and hub suites moved to `tests/providers/{clef,gemini,openai}{,-hub}.test.ts` with local imports; 399 ai-decision tests green. |
-| R7 | MET | `packages/decision-{clef,gemini,openai}/**` deleted, `bun.lock` re-resolved, the six stale rules removed (five remain), fixtures unaffected. |
-| R8 | MET | `packages/ai-decision/src/index.ts:10,22,24` export the three provider modules. |
+| R1 | MET | `packages/ai-decision/src/providers/clef.ts:21-33` shares the three-model tuple; `packages/ai-decision/tests/providers/clef.test.ts:212-243` covers omni routing and per-call validation. The Solution explicitly documents preserved DecisionRequestError for invalid per-call models (CHANGED from literal R1). Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0124-verify-answer.txt` line 1 onward and `.spur/run/0124-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
+| R2 | MET | `packages/ai-decision/src/providers/clef.ts:17` carries the requested official model URL; this verifies citation presence, not a fresh live model call. |
+| R3 | MET | `packages/ai-decision/src/providers/gemini.ts:355` and `packages/ai-decision/src/providers/openai.ts:345` preserve the POST paths and wire bodies; moved hosted provider suites pass. |
+| R4 | MET | `packages/ai-decision/package.json:53-59` declares the infra workspace dependency with no Google/OpenAI SDK; per-package typechecks pass. |
+| R5 | MET | `packages/ai-decision/src/providers/clef.ts:352-405`; `packages/ai-decision/tests/providers/gemini.test.ts:365-450` and corresponding Clef/OpenAI suites exercise auth, rate limits, timeout, malformed replies and credential redaction. |
+| R6 | MET | `packages/ai-decision/tests/providers/clef.test.ts:1`, `packages/ai-decision/tests/providers/clef-hub.test.ts:1` and matching Gemini/OpenAI suites are moved and pass in the full gate. |
+| R7 | MET | `.spur/rules/typescript/decision-boundaries.yaml:1`; static-audit.log confirms all three directories, manifest paths and lock entries absent; fixture gate passes. |
+| R8 | MET | `packages/ai-decision/src/index.ts:10-28` exports factories, options and model types; typecheck, build and static export audit pass. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 — Hosted Clef provider supports clef, clef-flash and clef-omni | MET | test | `tests/providers/clef.test.ts` (default, configured and the new `clef-omni` routing case); `providers/clef.ts:21` |
-| AC2 — Hosted Gemini Decision 1 and GPT-6 Luna providers answer from ts-ai-decision without vendor SDKs | MET | test | `bun run spur-check` green; `tests/providers/gemini.test.ts` + `openai.test.ts` over the injected fetch; no SDK dependency in the manifest |
-| AC3 — Every provider maps credential, rate-limit, timeout and malformed-response failures to the DecisionError taxonomy | MET | test | error-mapping cases in `tests/providers/{clef,gemini,openai}.test.ts` |
+| AC1 — Hosted Clef provider supports clef, clef-flash and clef-omni | MET | test | `packages/ai-decision/src/providers/clef.ts:21-33` shares the three-model tuple; `packages/ai-decision/tests/providers/clef.test.ts:212-243` covers omni routing and per-call validation. The Solution explicitly documents preserved DecisionRequestError for invalid per-call models (CHANGED from literal R1). |
+| AC2 — Hosted Gemini Decision 1 and GPT-6 Luna providers answer from ts-ai-decision without vendor SDKs | MET | test | `packages/ai-decision/src/providers/gemini.ts:355` and `packages/ai-decision/src/providers/openai.ts:345` preserve the POST paths and wire bodies; moved hosted provider suites pass. Full gate uses mocked transport; no authenticated hosted request was run. |
+| AC3 — Every provider maps credential, rate-limit, timeout and malformed-response failures to the DecisionError taxonomy | MET | test | `packages/ai-decision/src/providers/clef.ts:352-405`; `packages/ai-decision/tests/providers/gemini.test.ts:365-450` and corresponding Clef/OpenAI suites exercise auth, rate limits, timeout, malformed replies and credential redaction. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

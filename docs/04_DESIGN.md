@@ -22,7 +22,7 @@ API; generated declarations are the compile-time contract.
 | Surface | Status | Design document |
 |---------|--------|-----------------|
 | Package export maps | current | [`package-exports.md`](design/package-exports.md) |
-| `DecisionMaker`/`DecisionProvider` (`ts-ai-decision`) | current — ADR-043 | [`decision-maker.md`](design/decision-maker.md) |
+| Original `DecisionMaker` design | historical ADR-026; ownership and signatures superseded by ADR-043 (see `ai-decision-consolidation.md`) | [`decision-maker.md`](design/decision-maker.md) |
 | Laya local decision backend (`ts-laya-mlx`) | superseded 2026-12-02 — ADR-044 (see `ai-decision-consolidation.md`) | [`laya-local-decision-backend.md`](design/laya-local-decision-backend.md) |
 | Apple `fm` decision backend (`ts-decision-fm`) and `fm` agent | superseded 2026-12-02 — ADR-043; the `fm` agent shim itself is live in `ts-ai-runner` | [`decision-fm-backend.md`](design/decision-fm-backend.md) |
 | Browser profile sessions (`ts-browser-automation`) | built 2026-09-26 — ADR-032 | [`browser-profile-sessions.md`](design/browser-profile-sessions.md) |
