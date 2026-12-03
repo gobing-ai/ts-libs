@@ -6,7 +6,7 @@
  */
 
 import { afterAll, describe, expect, it } from 'bun:test';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import { getProcessEnv, joinPath, NodeProcessExecutor } from '@gobing-ai/ts-runtime';
@@ -31,7 +31,8 @@ const realFetch = ((input: string) =>
     })) as unknown as typeof fetch;
 /** Per-process ports: a repo-wide parallel run must not collide on fixed ones. */
 const BASE_PORT = 18000 + (process.pid % 1000);
-const ARTIFACT = joinPath(import.meta.dir, '..', '..', '..', '.spur', 'run', '0128-kev-server-e2e.json');
+const ARTIFACT_DIR = joinPath(import.meta.dir, '..', '..', '..', '.spur', 'run');
+const ARTIFACT = joinPath(ARTIFACT_DIR, '0128-kev-server-e2e.json');
 const executor = new NodeProcessExecutor();
 
 interface E2ERow {
@@ -49,6 +50,7 @@ let skipReason: string | undefined;
 
 afterAll(() => {
     const artifact = { suite: 'kev-server-e2e', ...(skipReason === undefined ? {} : { skipReason }), rows };
+    mkdirSync(ARTIFACT_DIR, { recursive: true });
     writeFileSync(ARTIFACT, `${JSON.stringify(artifact, null, 2)}\n`);
 });
 
