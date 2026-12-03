@@ -111,7 +111,7 @@ There is no `model` option (the checkpoint fixes it) and no process bridge.
 | Resolution order | `{ agent }`, then `providerOptions['laya-local'].modelDir`, then `LAYA_MODEL_DIR`; none set is a `DecisionConfigError` naming `LAYA_MODEL_DIR` |
 | Loading | Lazy on the first ask, memoised (concurrent first asks share one load), and retried on the next ask after a failure. `device` defaults to `'cpu'`; CUDA is opt-in |
 | Runtime | `onnxruntime-node` is an **optional peer**, imported only when a model directory is loaded. Absent, the first ask rejects with `DecisionConfigError` naming it |
-| Disposal | `provider.dispose()` (and `registry.dispose('laya-local')`) drops the agent it loaded and calls its `dispose()` when it has one. An agent you passed in is never disposed |
+| Disposal | `provider.dispose()` (and `registry.dispose('laya-local')`) drops the agent it loaded — or is still loading — and calls its `dispose()` when it has one; a load that settles after `dispose` is never adopted. An agent you passed in is never disposed |
 | Failure class | Every load failure is a `DecisionConfigError`, which the hub reports as `reason: 'no-backend'`, so a chain advances |
 
 Exporting the ONNX bundle is a one-time operator step upstream

@@ -273,16 +273,19 @@ export function createLayaProvider(options: LayaProviderOptions): DecisionProvid
         if (predictor !== undefined) return predictor;
         // `load` exists exactly when `predictor` may still be loaded (the `{ modelDir }` branch).
         if (loading === undefined) {
-            loading = (load as () => Promise<LayaPredictor>)().then(
+            // Each handler acts only while its attempt is still current: `dispose` supersedes an
+            // in-flight attempt, and a late settle must neither adopt a disposed agent nor drop a newer load.
+            const attempt: Promise<LayaPredictor> = (load as () => Promise<LayaPredictor>)().then(
                 (loaded) => {
-                    predictor = loaded;
+                    if (loading === attempt) predictor = loaded;
                     return loaded;
                 },
                 (cause: unknown) => {
-                    loading = undefined; // a failed load is retried by the next ask
+                    if (loading === attempt) loading = undefined; // a failed load is retried by the next ask
                     throw cause;
                 },
             );
+            loading = attempt;
         }
         return await loading;
     }
@@ -351,15 +354,19 @@ export function createLayaProvider(options: LayaProviderOptions): DecisionProvid
         },
     };
     if (modelDir !== undefined) {
-        // Owned agent: wait out an in-flight load (its rejection is not this call's failure), drop it,
-        // and dispose the agent only when it has a dispose (laya-ts v0.5.12 Agent has none).
+        // Owned agent: drop the current agent and any in-flight load first (so a concurrent ask starts
+        // fresh), then dispose both — the in-flight one once it settles, its rejection not being this
+        // call's failure. `dispose` runs only when the agent has one (laya-ts v0.5.12 Agent has none).
         provider.dispose = async () => {
             const inFlight = loading;
+            const current = predictor;
             loading = undefined;
-            if (inFlight !== undefined) await inFlight.catch(() => undefined);
-            const owned = predictor as (LayaPredictor & { dispose?: () => void | Promise<void> }) | undefined;
             predictor = undefined;
-            if (typeof owned?.dispose === 'function') await owned.dispose();
+            const late = inFlight === undefined ? undefined : await inFlight.catch(() => undefined);
+            for (const owned of new Set([current, late])) {
+                const disposable = owned as (LayaPredictor & { dispose?: () => void | Promise<void> }) | undefined;
+                if (typeof disposable?.dispose === 'function') await disposable.dispose();
+            }
         };
     }
     return provider;

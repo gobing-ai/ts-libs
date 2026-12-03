@@ -311,6 +311,53 @@ describe('laya-local model-dir loading (task 0131 AC1)', () => {
         expect(calls).toBe(2);
     });
 
+    it('a load superseded by dispose neither clobbers the next load nor leaks its agent', async () => {
+        // Each loadAgent call returns a promise the test settles by hand.
+        const pending: Array<{ resolve: (p: LayaPredictor) => void; reject: (e: Error) => void }> = [];
+        const provider = createLayaProvider({
+            modelDir: MODEL_DIR,
+            loadAgent: () =>
+                new Promise<LayaPredictor>((resolve, reject) => {
+                    pending.push({ resolve, reject });
+                }),
+        });
+        const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+        // Stale rejection: load A is superseded by dispose; load B starts; A rejecting must not drop B.
+        const askA = provider.ask({ state: 'a', questions: QUESTIONS }).catch((e: unknown) => e);
+        await settle();
+        const disposing = provider.dispose?.();
+        const askB = provider.ask({ state: 'b', questions: QUESTIONS });
+        await settle();
+        pending[0]?.reject(new Error('stale load failed'));
+        await disposing;
+        expect(((await askA) as Error).message).toBe('stale load failed');
+        const askC = provider.ask({ state: 'c', questions: QUESTIONS });
+        await settle();
+        expect(pending).toHaveLength(2); // C shares B instead of starting a third load
+
+        const stub = ownedPredictor();
+        pending[1]?.resolve(await stub.load());
+        await Promise.all([askB, askC]);
+        expect(stub.asks).toEqual(['b', 'c']);
+
+        // Stale success: a load that resolves after dispose began is disposed, never adopted.
+        const late = ownedPredictor();
+        await provider.dispose?.();
+        const askD = provider.ask({ state: 'd', questions: QUESTIONS });
+        await settle();
+        const disposingD = provider.dispose?.();
+        pending[2]?.resolve(await late.load());
+        await disposingD;
+        await askD.catch(() => undefined);
+        expect(late.disposed).toBe(1);
+        const askE = provider.ask({ state: 'e', questions: QUESTIONS });
+        await settle();
+        expect(pending).toHaveLength(4); // the disposed agent was not kept as the predictor
+        pending[3]?.resolve(await ownedPredictor().load());
+        await askE;
+    });
+
     it('validates the model directory at construction', () => {
         for (const [modelDir, missingFile] of [
             [INCOMPLETE_DIR, 'head.onnx'],
