@@ -1,10 +1,10 @@
 ---
 schema_version: 1
 name: Document and run npm deprecation of the five retired decision packages
-status: wip
+status: done
 template: feature-impl
 created_at: 2026-12-02T21:11:07.421Z
-updated_at: "2026-12-03T03:04:59.660Z"
+updated_at: "2026-12-03T20:12:12.777Z"
 feature_id: O6
 priority: P2
 tags:
@@ -13,6 +13,8 @@ tags:
   - ai-decision
 
 estimate_hours: 1
+done_forced: "false"
+done_reason: unforced close
 ---
 
 ## 0130. Document and run npm deprecation of the five retired decision packages
@@ -41,7 +43,7 @@ Rubric: E1 D1 L1 C1 R1 = 5 → single task.
 
 ### Requirements
 
-- [ ] R1. Add a `## Retiring a package` section to docs/PACKAGE_RELEASE.md, after the bootstrap section. In order, it covers:
+- [x] R1. Add a `## Retiring a package` section to docs/PACKAGE_RELEASE.md, after the bootstrap section. In order, it covers:
   - Preconditions, all of which must hold before any deprecate:
     - (a) `npm view @gobing-ai/ts-ai-decision@0.9.0 version` prints `0.9.0`;
     - (b) none of `packages/{decision-fm,laya-mlx,decision-clef,decision-gemini,decision-openai}` exists;
@@ -60,14 +62,14 @@ Rubric: E1 D1 L1 C1 R1 = 5 → single task.
   - A note that `<=0.8.9` also matches the `0.0.0-stage` pre-releases, because npm deprecate includes pre-releases.
   - Verification: `npm view @gobing-ai/<pkg> deprecated` prints the message, and so does `npm view @gobing-ai/<pkg>@0.0.0-stage deprecated` for clef, gemini and openai.
   - Undo: the same package spec with an empty `""` message.
-- [ ] R2. The CHANGELOG 0.9.0 section opened by 0127 gains one bullet: the five packages will be deprecated on npm after the release, pointing to @gobing-ai/ts-ai-decision. It carries exactly one `<!-- src: docs/PACKAGE_RELEASE.md:<line> -->` anchor, per `changelog-claim-citation`.
-- [ ] R3. This step is run by the operator, never by the agent: the agent never runs `npm login`, `npm deprecate` or `npm unpublish`. After 0.9.0 is published, the operator runs the preconditions, then the five commands, then the verification. The `npm view … deprecated` output for each package is recorded in the task's Solution section.
+- [x] R2. The CHANGELOG 0.9.0 section opened by 0127 gains one bullet: the five packages will be deprecated on npm after the release, pointing to @gobing-ai/ts-ai-decision. It carries exactly one `<!-- src: docs/PACKAGE_RELEASE.md:<line> -->` anchor, per `changelog-claim-citation`.
+- [x] R3. This step is run by the operator, never by the agent: the agent never runs `npm login`, `npm deprecate` or `npm unpublish`. After 0.9.0 is published, the operator runs the preconditions, then the five commands, then the verification. The `npm view … deprecated` output for each package is recorded in the task's Solution section.
 
 ### Acceptance Criteria
 
-- [ ] AC1 — PACKAGE_RELEASE.md documents a repeatable, reversible package retirement procedure
-- [ ] AC2 — Every retired decision package is deprecated on npm with a pointer to ts-ai-decision
-- [ ] AC3 — Deprecation is refused until its preconditions hold
+- [x] AC1 — PACKAGE_RELEASE.md documents a repeatable, reversible package retirement procedure
+- [x] AC2 — Every retired decision package is deprecated on npm with a pointer to ts-ai-decision
+- [x] AC3 — Deprecation is refused until its preconditions hold
 
 ### Q&A
 
@@ -137,22 +139,37 @@ No npm writes were performed. R3 remains PARTIAL and AC2 remains UNMET pending o
 deprecation; task stays wip. Fresh answer/verdict: `.spur/run/0130-verify-answer.txt` and
 `.spur/run/0130-verdict.json` (line 1 onward).
 
+**Operator execution recorded 2026-12-03 (R3 / AC2).** The operator published 0.9.0 and 0.9.1 and ran `npm login` (2FA) and the five `npm deprecate` commands from `docs/PACKAGE_RELEASE.md` §3. The agent ran no npm write; it ran the read-only checks via `curl https://registry.npmjs.org/... | jq`, because `npm view` hits a local `~/.npm` ownership fault.
+
+| Check | Result |
+| --- | --- |
+| `publish.yml` 0.9.0 / 0.9.1 | run `47032886511` (`@gobing-ai/ts-libs-v0.9.0`, success, 2026-12-03T04:07:40Z); run `47060579329` (`-v0.9.1`, success, 2026-12-03T07:45:34Z) |
+| (a) `@gobing-ai/ts-ai-decision@0.9.0` | `0.9.0` |
+| (b) retired directories | none |
+| (c) retired latest before deprecation | `0.8.9` for all five |
+| ts-decision-fm deprecated | `Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createFmProvider). See CHANGELOG 0.9.0.` |
+| ts-laya-mlx deprecated | `Retired in 0.9.0 — use @gobing-ai/ts-ai-decision >=0.9.1 (createLayaProvider loads its own ONNX model). See CHANGELOG 0.9.1.` |
+| ts-decision-clef deprecated (latest and `0.0.0-stage`) | `Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createClefProvider). See CHANGELOG 0.9.0.` |
+| ts-decision-gemini deprecated (latest and `0.0.0-stage`) | `Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createGeminiProvider). See CHANGELOG 0.9.0.` |
+| ts-decision-openai deprecated (latest and `0.0.0-stage`) | `Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createOpenAIProvider). See CHANGELOG 0.9.0.` |
+| versions left undeprecated | `[]` for all five packages |
+
 ### Testing
 
 **Pipeline verify results**
 
-- Verdict: FAIL (from verdict artifact)
+- Verdict: PASS (from verdict artifact)
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
 | R1 | MET | `docs/PACKAGE_RELEASE.md:191-284` now lists five deprecations, eight latest/staging checks, preconditions, 2FA/OTP and reversible undo. Static audit confirms the command inventory; npm range and undo semantics verified at https://docs.npmjs.com/cli/v11/commands/npm-deprecate/. Fresh full-suite coverage: 99.43% functions, 99.19% lines; 3,246 tests pass. Verification run artifacts refreshed: `.spur/run/0130-verify-answer.txt` line 1 onward and `.spur/run/0130-verdict.json` line 1 onward; logs in `.spur/run/verify-0123-0130/spur-check.log` line 1 onward. |
 | R2 | MET | `CHANGELOG.md:64-69` has the post-release deprecation bullet and exactly one PACKAGE_RELEASE source comment; static citation audit and rule gate pass. |
-| R3 | PARTIAL | `docs/PACKAGE_RELEASE.md:195-215` reserves writes for the operator. Read-only npm view of the replacement returns E404; all five retired latest versions remain the old version with no deprecation messages. Operator execution/output is absent; agent performed no npm writes. |
+| R3 | MET | Operator ran the five `npm deprecate` commands after 0.9.0 published (publish.yml run 47032886511, success); registry shows every version of all five packages deprecated with the ts-ai-decision pointer, including clef/gemini/openai `0.0.0-stage`; output recorded at `docs/tasks/0130_document-and-run-npm-deprecation-of-the-five-retired-decisio.md:140`. Agent ran no npm write (https://registry.npmjs.org read-only). |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
 | AC1 — PACKAGE_RELEASE.md documents a repeatable, reversible package retirement procedure | MET | command | `docs/PACKAGE_RELEASE.md:191-284` now lists five deprecations, eight latest/staging checks, preconditions, 2FA/OTP and reversible undo. Static audit confirms the command inventory; npm range and undo semantics verified at https://docs.npmjs.com/cli/v11/commands/npm-deprecate/. |
-| AC2 — Every retired decision package is deprecated on npm with a pointer to ts-ai-decision | UNMET | command | `docs/PACKAGE_RELEASE.md:195-215` reserves writes for the operator. Read-only npm view of the replacement returns E404; all five retired latest versions remain the old version with no deprecation messages. Operator execution/output is absent; agent performed no npm writes. |
+| AC2 — Every retired decision package is deprecated on npm with a pointer to ts-ai-decision | MET | command | Operator ran the five `npm deprecate` commands after 0.9.0 published (publish.yml run 47032886511, success); registry shows every version of all five packages deprecated with the ts-ai-decision pointer, including clef/gemini/openai `0.0.0-stage`; output recorded at `docs/tasks/0130_document-and-run-npm-deprecation-of-the-five-retired-decisio.md:140`. Agent ran no npm write (https://registry.npmjs.org read-only). |
 | AC3 — Deprecation is refused until its preconditions hold | MET | command | `docs/PACKAGE_RELEASE.md:198-215` explicitly gates every deprecation on the three preconditions; read-only npm replacement query returns E404 and no deprecation action was taken. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
@@ -213,4 +230,6 @@ Verdict: PARTIAL
 ### History
 
 - 2026-12-03T01:41:38.558Z todo → wip (system)
+- 2026-12-03T20:12:12.079Z wip → testing (system)
+- 2026-12-03T20:12:12.736Z testing → done (system)
 

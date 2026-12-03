@@ -229,7 +229,7 @@ One command per package, with the replacement factory named in the message:
 | Package | Factory |
 | --- | --- |
 | `@gobing-ai/ts-decision-fm` | `createFmProvider` |
-| `@gobing-ai/ts-laya-mlx` | `createLayaProvider` |
+| `@gobing-ai/ts-laya-mlx` | `createLayaProvider` (≥ 0.9.1: loads its own ONNX model from `modelDir` / `LAYA_MODEL_DIR`; 0.9.0 needed a caller-loaded agent) |
 | `@gobing-ai/ts-decision-clef` | `createClefProvider` |
 | `@gobing-ai/ts-decision-gemini` | `createGeminiProvider` |
 | `@gobing-ai/ts-decision-openai` | `createOpenAIProvider` |
@@ -238,7 +238,7 @@ One command per package, with the replacement factory named in the message:
 npm deprecate @gobing-ai/ts-decision-fm@"<=0.8.9" \
   "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createFmProvider). See CHANGELOG 0.9.0."
 npm deprecate @gobing-ai/ts-laya-mlx@"<=0.8.9" \
-  "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createLayaProvider). See CHANGELOG 0.9.0."
+  "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision >=0.9.1 (createLayaProvider loads its own ONNX model). See CHANGELOG 0.9.1."
 npm deprecate @gobing-ai/ts-decision-clef@"<=0.8.9" \
   "Retired in 0.9.0 — use @gobing-ai/ts-ai-decision (createClefProvider). See CHANGELOG 0.9.0."
 npm deprecate @gobing-ai/ts-decision-gemini@"<=0.8.9" \
