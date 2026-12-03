@@ -21,6 +21,23 @@ versioned in **lockstep** — a single version number covers every package in th
   `KevServerOptions.onSpawn({ pid, exited })` reports a library-spawned Kev child before readiness.
   <!-- src: packages/ai-decision/src/providers/laya.ts:75, packages/ai-decision/src/providers/laya-loader.ts:54, packages/ai-decision/src/registry.ts:300, packages/ai-decision/src/providers/kev-server.ts:57, packages/ai-decision/src/vendor/laya-ts/PROVENANCE.md:11, packages/ai-decision/package.json:67 · confidence: HIGH -->
 
+### Fixed
+
+- fix(ai-decision): `createTypesafeProvider` rejects a blank, whitespace or control-character
+  `apiKey` with a local `DecisionConfigError` (`variable: 'apiKey'`), like clef/gemini/openai.
+  Before, the SDK sent it as an empty bearer token, so the decision payload left the process
+  before the 403. The hub reports a key-less registered typesafe as `no-backend`.
+  <!-- src: packages/ai-decision/src/providers/typesafe.ts:82 · confidence: HIGH -->
+- fix(ai-decision): `laya-local` works inside a consumer's single-file bundle (e.g.
+  `bun build --target=bun`). The loader imports the vendored laya-ts through the static `#laya-ts`
+  subpath import, so the bundler inlines it. Before, a computed relative specifier was left
+  unresolved and failed next to the bundle with a raw module error instead of a
+  `DecisionConfigError`. `onnxruntime-node` stays an optional runtime peer the bundle cannot carry.
+  <!-- src: packages/ai-decision/src/providers/laya-loader.ts:68 · confidence: HIGH -->
+- fix(ai-decision): a `laya-local` load superseded by `dispose` neither clobbers the next load nor
+  leaks the agent it settles with (5f0583aa).
+  <!-- src: packages/ai-decision/src/providers/laya.ts:280 · confidence: HIGH -->
+
 ### Other
 
 - docs: wrap-up sync for tasks 0131/0132 (4940c3a4) — the architecture and design surfaces describe
