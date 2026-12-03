@@ -13,7 +13,7 @@
     },
     "packages/ai-decision": {
       "name": "@gobing-ai/ts-ai-decision",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-ai-runner": "workspace:*",
         "@gobing-ai/ts-infra": "workspace:*",
@@ -25,10 +25,16 @@
         "@gobing-ai/ts-utils": "workspace:*",
         "@types/bun": "1.4.3",
       },
+      "peerDependencies": {
+        "onnxruntime-node": ">=1.31.1",
+      },
+      "optionalPeers": [
+        "onnxruntime-node",
+      ],
     },
     "packages/ai-runner": {
       "name": "@gobing-ai/ts-ai-runner",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-infra": "workspace:*",
         "@gobing-ai/ts-runtime": "workspace:*",
@@ -40,7 +46,7 @@
     },
     "packages/browser-automation": {
       "name": "@gobing-ai/ts-browser-automation",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-runtime": "workspace:*",
       },
@@ -54,7 +60,7 @@
     },
     "packages/db": {
       "name": "@gobing-ai/ts-db",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-runtime": "workspace:*",
         "@gobing-ai/ts-utils": "workspace:*",
@@ -78,7 +84,7 @@
     },
     "packages/dual-workflow-engine": {
       "name": "@gobing-ai/ts-dual-workflow-engine",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-db": "workspace:*",
         "@gobing-ai/ts-infra": "workspace:*",
@@ -91,7 +97,7 @@
     },
     "packages/infra": {
       "name": "@gobing-ai/ts-infra",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-utils": "workspace:*",
         "@logtape/logtape": "^2.0.0",
@@ -131,7 +137,7 @@
     },
     "packages/llm-jsonl-importer": {
       "name": "@gobing-ai/ts-llm-jsonl-importer",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-db": "workspace:*",
         "@gobing-ai/ts-runtime": "workspace:*",
@@ -144,7 +150,7 @@
     },
     "packages/rule-engine": {
       "name": "@gobing-ai/ts-rule-engine",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-ai-runner": "workspace:*",
         "@gobing-ai/ts-db": "workspace:*",
@@ -159,7 +165,7 @@
     },
     "packages/runtime": {
       "name": "@gobing-ai/ts-runtime",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "dependencies": {
         "@gobing-ai/ts-utils": "workspace:*",
         "execa": "^9.5.0",
@@ -179,7 +185,7 @@
     },
     "packages/utils": {
       "name": "@gobing-ai/ts-utils",
-      "version": "0.9.0",
+      "version": "0.9.1",
       "devDependencies": {
         "@types/bun": "1.4.3",
       },
