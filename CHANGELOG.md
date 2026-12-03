@@ -66,7 +66,7 @@ The decision plane consolidated into `@gobing-ai/ts-ai-decision` (ADR-043/ADR-04
 - The five retired packages stay installable for pinned consumers until the operator deprecates them on
   npm with a pointer to `@gobing-ai/ts-ai-decision`; the procedure and its preconditions are in
   `docs/PACKAGE_RELEASE.md` § Retiring a package.
-  <!-- src: docs/PACKAGE_RELEASE.md:191 (Retiring a package), docs/PACKAGE_RELEASE.md:198 (preconditions) · confidence: HIGH -->
+  <!-- src: docs/PACKAGE_RELEASE.md:191 (Retiring a package), docs/PACKAGE_RELEASE.md:198 (preconditions), docs/PACKAGE_RELEASE.md:238-248 (one deprecate command per retired package) · confidence: HIGH -->
 
 ### Removed
 
@@ -77,6 +77,11 @@ The decision plane consolidated into `@gobing-ai/ts-ai-decision` (ADR-043/ADR-04
 - rem(rules): the nine decision-boundaries rules whose subjects were retired; the remaining four are
   re-scoped to the new provider paths.
 
+### Fixed
+
+- `kev-local` start: one `readyTimeoutMs` deadline now bounds the reuse probe **and** every readiness
+  poll, and a timeout or child exit aborts the probe already in flight instead of leaving it hanging.
+  <!-- src: packages/ai-decision/src/providers/kev-server.ts:108-130 (one controller and stop signal shared by probe and polls), :259-264 (timeout disposes and throws, the poll wait is interruptible), packages/ai-decision/tests/providers/kev-server.test.ts:188 (hung reuse probe), :210 (hung readiness probe) · confidence: HIGH -->
 
 ## [0.8.9] - 2026-11-28
 
