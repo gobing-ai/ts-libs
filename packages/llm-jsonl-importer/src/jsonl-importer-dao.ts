@@ -481,7 +481,15 @@ export function ledgerInsertOp(
     };
 }
 
-/** UPSERT op for one checkpoint row (task 0060 F9: checkpoint joins the record batch). */
+/**
+ * UPSERT op for one checkpoint row (task 0060 F9: checkpoint joins the record batch).
+ *
+ * The per-line form carries no identity, so the conflict clause KEEPS the stored one
+ * instead of overwriting it with NULL: replacing it made every accepted line degrade the
+ * row, and a run killed mid-file (SIGTERM at the job deadline) left it null forever — the
+ * file then lost its identity short-circuit and was re-read in full on every later tick.
+ * A stale identity is harmless: the post-loop stamp rewrites it whenever the file changed.
+ */
 export function checkpointUpsertOp(
     source: string,
     sourceFile: string,
@@ -494,8 +502,8 @@ export function checkpointUpsertOp(
              VALUES (?, ?, ?, ?, ?, ?)
              ON CONFLICT(source, source_file) DO UPDATE SET
                 last_imported_line = excluded.last_imported_line,
-                source_size = excluded.source_size,
-                source_mtime_ms = excluded.source_mtime_ms,
+                source_size = COALESCE(excluded.source_size, history_import_checkpoint.source_size),
+                source_mtime_ms = COALESCE(excluded.source_mtime_ms, history_import_checkpoint.source_mtime_ms),
                 updated_at = excluded.updated_at`,
         params: [source, sourceFile, line, identity?.size ?? null, identity?.mtimeMs ?? null, timestamp(now)],
     };

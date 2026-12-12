@@ -675,18 +675,23 @@ export async function runJsonlImport(source: string | SourceDefinition, options:
         // (never for skipped ones)" is also what self-heals legacy rows whose stored identity
         // is NULL — without a stamp a fully-imported database never arms the short-circuit.
         // Skipped when nothing changed since the stored checkpoint to keep no-op runs
-        // write-free. Degraded entries (pre-migration database without identity columns,
-        // 0678 fail-open) keep the line-only write shape via checkpointUpsertOp's optional
-        // identity.
+        // write-free. A stored entry WITHOUT identity is stamped too: that is the only
+        // state in which the file was read (the short-circuit only fires on a full
+        // identity), so the read is exactly when the missing identity can be captured.
+        // Refusing to stamp it left every legacy/pre-migration row — and every row a
+        // killed run nulled mid-file — permanently unarmed, re-reading its whole file on
+        // every incremental tick (Dec 2026 history-refresh: 8.5k JSONL files, 3.3 GB, per
+        // tick, until the 600s job deadline fired).
         if (!options.dryRun && mode === 'incremental') {
             const statAfter = await safeStat(fileSystem, file);
-            // Degraded = a STORED entry without identity (pre-migration database, 0678
-            // fail-open). No stored entry means first-ever import: stamp normally.
-            const identityDegraded = entry !== undefined && entry.size === null && entry.mtimeMs === null;
+            // No stored entry means first-ever import: stamp normally. A stored entry with
+            // NULL identity was fully read to EOF by the line loop above (an aborted run
+            // throws before this point), so the stamp is safe.
+            const identityMissing = entry !== undefined && (entry.size === null || entry.mtimeMs === null);
             const identityChanged =
                 entry !== undefined &&
                 (entry.size !== (statAfter?.size ?? null) || entry.mtimeMs !== (statAfter?.mtimeMs ?? null));
-            if (statAfter !== null && !identityDegraded && (entry === undefined || identityChanged)) {
+            if (statAfter !== null && (entry === undefined || identityMissing || identityChanged)) {
                 await options.db.batch([
                     checkpointUpsertOp(
                         resolvedSource,

@@ -12,6 +12,7 @@ import {
     type SourceDefinition,
     validateSourceDefinition,
 } from '../src';
+import { checkpointUpsertOp } from '../src/jsonl-importer-dao';
 
 let db: DbAdapter;
 
@@ -1808,6 +1809,59 @@ describe('runJsonlImport identity predicate edge cases (0675 R19)', () => {
         await utimes(file, future, future);
         const result = await runJsonlImport('antigravity', { db, files: [file], mode: 'incremental' });
         expect(result.skippedUnchangedFiles).toBe(0);
+    });
+
+    test('a checkpoint row without identity is armed by the read that heals it', async () => {
+        const file = await fixtureFile([
+            JSON.stringify({ id: 'hg-1', timestamp: '2026-05-30T00:00:00.000Z', content: 'a' }),
+        ]);
+        await runJsonlImport('antigravity', { db, files: [file], mode: 'incremental' });
+        // The state a pre-migration row and a run killed mid-file both leave behind: the
+        // checkpoint line is current, the identity columns are NULL, so the short-circuit
+        // cannot fire and the file is re-read in full on every tick.
+        await db.run(
+            'UPDATE history_import_checkpoint SET source_size = NULL, source_mtime_ms = NULL WHERE source_file = ?',
+            file,
+        );
+
+        const healing = await runJsonlImport('antigravity', { db, files: [file], mode: 'incremental' });
+        expect(healing.skippedUnchangedFiles).toBe(0);
+        const healed = await db.queryFirst<{ size: number | null; mtimeMs: number | null }>(
+            'SELECT source_size AS size, source_mtime_ms AS mtimeMs FROM history_import_checkpoint WHERE source_file = ?',
+            file,
+        );
+        expect(healed?.size).not.toBeNull();
+        expect(healed?.mtimeMs).not.toBeNull();
+
+        const settled = await runJsonlImport('antigravity', { db, files: [file], mode: 'incremental' });
+        expect(settled.skippedUnchangedFiles).toBe(1);
+    });
+
+    test('a line-only checkpoint write keeps the stored identity instead of nulling it', async () => {
+        const file = await fixtureFile([
+            JSON.stringify({ id: 'keep-1', timestamp: '2026-05-30T00:00:00.000Z', content: 'a' }),
+        ]);
+        await runJsonlImport('antigravity', { db, files: [file], mode: 'incremental' });
+        const before = await db.queryFirst<{ size: number | null; mtimeMs: number | null }>(
+            'SELECT source_size AS size, source_mtime_ms AS mtimeMs FROM history_import_checkpoint WHERE source_file = ?',
+            file,
+        );
+        // Append a line, then replay only the line-only op — the shape a run killed mid-file
+        // leaves behind (per-line upserts commit, the post-loop stamp never runs).
+        const { appendFile } = await import('node:fs/promises');
+        await appendFile(
+            file,
+            `${JSON.stringify({ id: 'keep-2', timestamp: '2026-05-30T00:01:00.000Z', content: 'b' })}\n`,
+        );
+        await db.batch([checkpointUpsertOp('antigravity', file, 2, fixedNow)]);
+
+        const after = await db.queryFirst<{ size: number | null; mtimeMs: number | null; line: number }>(
+            'SELECT source_size AS size, source_mtime_ms AS mtimeMs, last_imported_line AS line FROM history_import_checkpoint WHERE source_file = ?',
+            file,
+        );
+        expect(after?.line).toBe(2);
+        expect(after?.size).toBe(before?.size);
+        expect(after?.mtimeMs).toBe(before?.mtimeMs);
     });
 });
 

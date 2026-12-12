@@ -55,11 +55,17 @@ result.skippedDuplicates;
 
 | Mode | Behavior |
 | ------ | ---------- |
-| `incremental` | Reads each file from the last imported line checkpoint |
+| `incremental` | Reads each file from the last imported line checkpoint; a file whose `(source_size, source_mtime_ms)` identity still matches is skipped without being read |
 | `full` | Clears checkpoints for selected files, scans all lines, and still deduplicates by ledger hash |
 | `force-file` | Scans selected files without using the checkpoint, while preserving ledger-based duplicate protection |
 
 All modes preserve parse and validation issues in the returned `ImportResult`; malformed rows are not inserted.
+
+An incremental run stamps the file identity once it has read a file to EOF, including a row whose
+stored identity is `NULL` — that is the state a pre-migration checkpoint, or a run killed mid-file,
+leaves behind. Without the stamp such a row keeps re-reading its whole file on every run; the stamp
+is what arms the skip on the next one. Line-only checkpoint writes never clear a stored identity, so
+an interrupted run cannot degrade a row that already had one.
 
 ## Streaming
 
