@@ -272,6 +272,96 @@ describe('TurnSession (task 1284 — correlated warm-turn session facade)', () =
         expect(outcome.kind).toBe('outcome-unknown');
     }, 10_000);
 
+    test.each(['deadline', 'signal'] as const)(
+        '%s requests native cancellation and preserves terminal identity',
+        async (mode) => {
+            const { runner, driver } = fakeRunner([
+                { op: 'accept' },
+                { op: 'sleep', ms: 150 },
+                { op: 'terminal', kind: 'success', nativeTurnId: 'native-bounded' },
+            ]);
+            const result = await open(runner, driver);
+            if (!result.ok) return expect.unreachable();
+            const controller = new AbortController();
+            const handle = result.session.startTurn({
+                prompt: 'bounded',
+                correlation: CORRELATION,
+                ...(mode === 'deadline' ? { timeoutMs: 25 } : { signal: controller.signal }),
+            });
+            await handle.accepted;
+            if (mode === 'signal') controller.abort('operator abort');
+            const outcome = await handle.outcome;
+            expect(outcome.kind).toBe('interrupted');
+            expect(outcome.nativeTurnId).toBe('native-bounded');
+            expect(result.session.state).toBe('ready');
+        },
+    );
+
+    test('a pre-aborted turn writes no prompt and leaves the session reusable', async () => {
+        const { runner, driver } = fakeRunner([{ op: 'accept' }, { op: 'terminal', kind: 'success' }]);
+        const encode = driver.encodeTurn;
+        let prompts = 0;
+        driver.encodeTurn = (input) => {
+            prompts++;
+            return encode(input);
+        };
+        const result = await open(runner, driver);
+        if (!result.ok) return expect.unreachable();
+        const handle = result.session.startTurn({
+            prompt: 'must not send',
+            correlation: CORRELATION,
+            signal: AbortSignal.abort('already cancelled'),
+        });
+        expect((await handle.outcome).kind).toBe('not-started');
+        expect(prompts).toBe(0);
+        expect((await result.session.startTurn({ prompt: 'next', correlation: CORRELATION }).outcome).kind).toBe(
+            'success',
+        );
+    });
+
+    test('settlement clears the deadline and removes the abort listener', async () => {
+        const { runner, driver } = fakeRunner([{ op: 'accept' }, { op: 'terminal', kind: 'success' }]);
+        const cancel = driver.encodeCancel;
+        let cancels = 0;
+        driver.encodeCancel = (reason, scope) => {
+            cancels++;
+            return cancel(reason, scope);
+        };
+        const result = await open(runner, driver);
+        if (!result.ok) return expect.unreachable();
+        const controller = new AbortController();
+        const removed: string[] = [];
+        const remove = controller.signal.removeEventListener.bind(controller.signal);
+        controller.signal.removeEventListener = (type, listener, options) => {
+            removed.push(type);
+            remove(type, listener, options);
+        };
+        const handle = result.session.startTurn({
+            prompt: 'quick',
+            correlation: CORRELATION,
+            timeoutMs: 100,
+            signal: controller.signal,
+        });
+        expect((await handle.outcome).kind).toBe('success');
+        controller.abort();
+        await Bun.sleep(125);
+        expect(cancels).toBe(0);
+        expect(removed).toContain('abort');
+    });
+
+    test.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+        'invalid deadline %s fails before starting a turn',
+        async (timeoutMs) => {
+            const { runner, driver } = fakeRunner([{ op: 'accept' }, { op: 'terminal', kind: 'success' }]);
+            const result = await open(runner, driver);
+            if (!result.ok) return expect.unreachable();
+            expect(() => result.session.startTurn({ prompt: 'invalid', correlation: CORRELATION, timeoutMs })).toThrow(
+                RangeError,
+            );
+            expect(result.session.state).toBe('ready');
+        },
+    );
+
     test('cancel-grace constant is exported and sane', () => {
         expect(TURN_CANCEL_GRACE_MS).toBe(5_000);
     });

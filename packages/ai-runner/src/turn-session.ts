@@ -468,9 +468,12 @@ class TurnSessionImpl implements TurnSession {
         });
     }
 
-    startTurn(input: { prompt: string; correlation: TurnCorrelation }): TurnHandle {
+    startTurn(input: Parameters<TurnSession['startTurn']>[0]): TurnHandle {
         if (this.state === 'closed') throw new TurnSessionClosedError();
         if (this.active !== undefined) throw new TurnSessionBusyError(this.active.turnId);
+        if (input.timeoutMs !== undefined && (!Number.isFinite(input.timeoutMs) || input.timeoutMs < 0)) {
+            throw new RangeError('turn timeoutMs must be a finite non-negative number');
+        }
         const turnId = randomUUID();
         const turn = new ActiveTurn({
             turnId,
@@ -478,6 +481,10 @@ class TurnSessionImpl implements TurnSession {
             nativeSessionId: this.nativeSessionId,
         });
         turn.cancelHook = (reason, graceMs) => this.cancelTurn(turn, reason, graceMs);
+        if (input.signal?.aborted) {
+            turn.settle({ kind: 'not-started', reason: 'turn aborted before start' });
+            return turn;
+        }
         this.active = turn;
         this.state = 'busy';
         if (this.protocolViolation !== undefined) {
@@ -499,6 +506,20 @@ class TurnSessionImpl implements TurnSession {
             // already wrote, so settle behind the drain instead of claiming the turn never arrived.
             void this.settleGone(turn, error instanceof Error ? error.message : String(error));
         }
+        const cancel = (reason: string): void => {
+            if (!turn.outcomeResolved && !turn.cancelRequested) void turn.cancel(reason);
+        };
+        const onAbort = (): void => cancel('turn aborted');
+        input.signal?.addEventListener('abort', onAbort, { once: true });
+        const timer =
+            input.timeoutMs === undefined
+                ? undefined
+                : setTimeout(() => cancel('turn deadline exceeded'), input.timeoutMs);
+        void turn.settled.then(() => {
+            if (timer !== undefined) clearTimeout(timer);
+            input.signal?.removeEventListener('abort', onAbort);
+        });
+        if (input.signal?.aborted) onAbort();
         return turn;
     }
 
