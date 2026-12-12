@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadRuleFile, RuleEngine } from '../../packages/rule-engine/src';
+import { repoRoot } from '../config';
 import {
     buildPackages,
     cleanPackages,
@@ -199,7 +200,12 @@ describe('fixDistRoots', () => {
     test('leaves exported program text intact and repairs idempotently', verifyRepairIdempotence, 15_000);
 
     async function verifyRepairIdempotence(): Promise<void> {
-        const root = await mkdtemp(join(tmpdir(), 'ts-libs-build-dist-'));
+        // This fixture is import()ed, and Bun lists the imported file's parent directories: in a
+        // tmpdir() crowded with leaked entries that import took 3-25s and timed the test out.
+        // The gitignored repo cache keeps it fast; the name stays under the coverage ignore pattern.
+        const cacheDir = join(repoRoot, 'node_modules', '.cache');
+        await mkdir(cacheDir, { recursive: true });
+        const root = await mkdtemp(join(cacheDir, 'ts-libs-build-dist-'));
         try {
             await mkdir(join(root, 'nested'));
             await writeFile(join(root, 'sibling.js'), 'export const loaded = true;\n');

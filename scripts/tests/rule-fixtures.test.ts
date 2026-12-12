@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createBufferTarget, setDefaultOutputTargets } from '../../packages/utils/src/index';
 import { repoRoot } from '../config';
 import { printReport, type RuleFixtureReport, runRuleFixtureChecks } from '../verify-rule-fixtures';
+
+// Most cases run a full fixture sweep that spawns `spur` per pair (2-5 s idle), so Bun's 5 s
+// default expires under load; 20 s matches the explicit budget of the cleanup case below.
+setDefaultTimeout(20_000);
 
 /** Rule file each fixture set exercises, relative to the repository root. */
 const RULE_FILES = [

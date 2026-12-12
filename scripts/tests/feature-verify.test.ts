@@ -4,7 +4,10 @@ import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const ADAPTER_EXIT_BUDGET_MS = 15_000;
+// A hang detector, not a latency assertion: each case boots a real runtime, and a full `bun test`
+// run measures 1-5 s per child on a loaded host against ~0.3 s on an idle one. Tested at 5 s and
+// then 15 s, both of which killed children that were still working and reported `status: null`.
+const ADAPTER_EXIT_BUDGET_MS = 60_000;
 // Each case starts up to three independent runtimes. Budget their startup separately from assertions.
 const ADAPTER_TEST_BUDGET_MS = 3 * ADAPTER_EXIT_BUDGET_MS + 5_000;
 
