@@ -86,7 +86,9 @@ export interface TurnSession {
     startTurn(input: {
         prompt: string;
         correlation: TurnCorrelation;
+        /** Deadline in ms (0–2^31-1, else RangeError); expiry requests native cancellation. */
         timeoutMs?: number;
+        /** Abort requests native cancellation; an already-aborted signal settles `not-started`. */
         signal?: AbortSignal;
     }): TurnHandle;
     close(): Promise<void>;
@@ -232,6 +234,8 @@ export const TURN_MAX_LINE_BYTES = 1024 * 1024;
  * the exit event; the bound only exists so a grandchild holding stdout open cannot stall it.
  */
 const TURN_EXIT_DRAIN_MS = 1_000;
+/** Largest delay setTimeout honors; larger values overflow and fire after ~1ms. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /** `startTurn` while another turn is active — no hidden queue, by design. */
 export class TurnSessionBusyError extends Error {
@@ -471,8 +475,11 @@ class TurnSessionImpl implements TurnSession {
     startTurn(input: Parameters<TurnSession['startTurn']>[0]): TurnHandle {
         if (this.state === 'closed') throw new TurnSessionClosedError();
         if (this.active !== undefined) throw new TurnSessionBusyError(this.active.turnId);
-        if (input.timeoutMs !== undefined && (!Number.isFinite(input.timeoutMs) || input.timeoutMs < 0)) {
-            throw new RangeError('turn timeoutMs must be a finite non-negative number');
+        if (
+            input.timeoutMs !== undefined &&
+            (!Number.isFinite(input.timeoutMs) || input.timeoutMs < 0 || input.timeoutMs > MAX_TIMEOUT_MS)
+        ) {
+            throw new RangeError(`turn timeoutMs must be within the native timer range (0-${MAX_TIMEOUT_MS} ms)`);
         }
         const turnId = randomUUID();
         const turn = new ActiveTurn({

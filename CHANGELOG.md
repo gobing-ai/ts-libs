@@ -21,10 +21,11 @@ versioned in **lockstep** — a single version number covers every package in th
 ### Fixed
 
 - fix(ai-runner): `TurnSession.startTurn` honors `timeoutMs` and `signal`, which were declared but
-  ignored. A deadline (finite, non-negative, else `RangeError`) or an abort requests native
+  ignored. A deadline (0–2147483647 ms, else `RangeError`, since a larger value overflows
+  `setTimeout` and fires after ~1ms) or an abort requests native
   cancellation behind the existing cancel grace, and a pre-aborted signal settles the turn
   `not-started` without writing a prompt. Settlement removes the timer and the abort listener.
-  <!-- src: packages/ai-runner/src/turn-session.ts:475, packages/ai-runner/src/turn-session.ts:485, packages/ai-runner/src/turn-session.ts:512 · confidence: HIGH -->
+  <!-- src: packages/ai-runner/src/turn-session.ts:480, packages/ai-runner/src/turn-session.ts:491, packages/ai-runner/src/turn-session.ts:520 · confidence: HIGH -->
 - fix(llm-jsonl-importer): an incremental run stamps the file identity after reading a file to EOF
   even when the stored row's identity is `NULL` (pre-migration checkpoint, or a run killed
   mid-file). Before, such a row never armed the identity short-circuit and re-read its whole file on

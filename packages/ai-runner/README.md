@@ -1,6 +1,6 @@
 # @gobing-ai/ts-ai-runner
 
-Warm `TurnSession.startTurn` honors `timeoutMs` (finite, non-negative milliseconds) and `signal`.
+Warm `TurnSession.startTurn` honors `timeoutMs` (0–2147483647 ms, the native timer range) and `signal`.
 A deadline or abort requests native cancellation and waits for terminal evidence within the existing
 cancel grace; absent evidence remains `outcome-unknown`. A pre-aborted signal returns `not-started`
 without writing a prompt. Settlement removes the turn's deadline timer and abort listener.

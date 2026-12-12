@@ -349,7 +349,7 @@ describe('TurnSession (task 1284 — correlated warm-turn session facade)', () =
         expect(removed).toContain('abort');
     });
 
-    test.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    test.each([-1, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648])(
         'invalid deadline %s fails before starting a turn',
         async (timeoutMs) => {
             const { runner, driver } = fakeRunner([{ op: 'accept' }, { op: 'terminal', kind: 'success' }]);

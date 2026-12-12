@@ -4,7 +4,7 @@ name: Honor turn session deadlines and abort signals
 status: done
 template: issue
 created_at: 2026-12-09T17:34:50.454Z
-updated_at: "2026-12-09T18:01:02.606Z"
+updated_at: "2026-12-12T06:37:50.618Z"
 
 ac_altitude: task-local
 ac_numbering: task-local
@@ -95,4 +95,8 @@ packages/ai-runner/src/turn-session.ts consumes the interface input, requests bo
 - 2026-12-09T17:37:17.868Z todo → wip (system)
 - 2026-12-09T18:01:02.138Z wip → testing (system)
 - 2026-12-09T18:01:02.585Z testing → done (system)
+
+### Notes
+
+2026-12-11 pre-release review follow-up: `timeoutMs` above 2_147_483_647 passed validation but overflowed `setTimeout` (Bun clamps to 1ms), cancelling the turn almost at once. `startTurn` now rejects it with `RangeError` (packages/ai-runner/src/turn-session.ts:478), matching runtime/src/process-group.ts MAX_TIMEOUT_MS; regression case 2_147_483_648 added to the invalid-deadline test (packages/ai-runner/tests/turn-session.test.ts:352). turn-session.test.ts: 29 pass / 0 fail.
 
