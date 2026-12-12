@@ -268,14 +268,20 @@ export async function runJsonlImport(source: string | SourceDefinition, options:
         throwIfImportAborted(options.signal);
         const entry = checkpoints?.get(file);
         const checkpoint = entry?.line ?? 0;
-        if (checkpoints !== undefined && entry !== undefined && entry.size !== null && entry.mtimeMs !== null) {
+        // Taken BEFORE the read: the post-loop stamp records this identity, so a line a live
+        // producer appends mid-read changes (size, mtimeMs) and the next run reads it from the
+        // checkpoint. A stat taken after the read could include that unread tail and skip it.
+        const statBefore = checkpoints !== undefined ? await safeStat(fileSystem, file) : null;
+        if (
+            statBefore !== null &&
+            entry !== undefined &&
+            statBefore.size === entry.size &&
+            statBefore.mtimeMs === entry.mtimeMs
+        ) {
             // 0675 R2: identity short-circuit — skip the whole file when (size, mtimeMs) both match.
             // Fail open on any stat problem; never applies to full/force-file (checkpoints is undefined there).
-            const stat = await safeStat(fileSystem, file);
-            if (stat !== null && stat.size === entry.size && stat.mtimeMs === entry.mtimeMs) {
-                skippedUnchangedFiles += 1;
-                continue;
-            }
+            skippedUnchangedFiles += 1;
+            continue;
         }
         let lineNumber = 0;
         // Last line number whose producer newline was present. An unterminated final
@@ -682,16 +688,11 @@ export async function runJsonlImport(source: string | SourceDefinition, options:
         // killed run nulled mid-file — permanently unarmed, re-reading its whole file on
         // every incremental tick (Dec 2026 history-refresh: 8.5k JSONL files, 3.3 GB, per
         // tick, until the 600s job deadline fired).
-        if (!options.dryRun && mode === 'incremental') {
-            const statAfter = await safeStat(fileSystem, file);
-            // No stored entry means first-ever import: stamp normally. A stored entry with
-            // NULL identity was fully read to EOF by the line loop above (an aborted run
-            // throws before this point), so the stamp is safe.
-            const identityMissing = entry !== undefined && (entry.size === null || entry.mtimeMs === null);
-            const identityChanged =
-                entry !== undefined &&
-                (entry.size !== (statAfter?.size ?? null) || entry.mtimeMs !== (statAfter?.mtimeMs ?? null));
-            if (statAfter !== null && (entry === undefined || identityMissing || identityChanged)) {
+        if (!options.dryRun && mode === 'incremental' && statBefore !== null) {
+            // No stored entry means first-ever import. A stored NULL identity never equals a
+            // stat, so it counts as changed — the line loop above read that file to EOF (an
+            // aborted run throws before this point), so the stamp is safe.
+            if (entry === undefined || entry.size !== statBefore.size || entry.mtimeMs !== statBefore.mtimeMs) {
                 await options.db.batch([
                     checkpointUpsertOp(
                         resolvedSource,
@@ -699,8 +700,8 @@ export async function runJsonlImport(source: string | SourceDefinition, options:
                         Math.max(terminatedLineNumber, checkpoint, lastWritePhaseLineNumber),
                         options.now,
                         {
-                            size: statAfter.size,
-                            mtimeMs: statAfter.mtimeMs,
+                            size: statBefore.size,
+                            mtimeMs: statBefore.mtimeMs,
                         },
                     ),
                 ]);

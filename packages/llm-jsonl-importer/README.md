@@ -66,6 +66,8 @@ stored identity is `NULL` — that is the state a pre-migration checkpoint, or a
 leaves behind. Without the stamp such a row keeps re-reading its whole file on every run; the stamp
 is what arms the skip on the next one. Line-only checkpoint writes never clear a stored identity, so
 an interrupted run cannot degrade a row that already had one.
+The stamped identity is the one observed before the read, so a line a live producer appends
+mid-read changes it and the next run imports that line from the checkpoint.
 
 ## Streaming
 

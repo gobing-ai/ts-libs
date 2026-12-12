@@ -31,12 +31,17 @@ versioned in **lockstep** — a single version number covers every package in th
   mid-file). Before, such a row never armed the identity short-circuit and re-read its whole file on
   every tick — the Dec 2026 history refresh re-read 8.5k JSONL files / 3.3 GB per tick until the
   600s job deadline fired.
-  <!-- src: packages/llm-jsonl-importer/src/importer.ts:690, packages/llm-jsonl-importer/src/importer.ts:694 · confidence: HIGH -->
+  <!-- src: packages/llm-jsonl-importer/src/importer.ts:691, packages/llm-jsonl-importer/src/importer.ts:695 · confidence: HIGH -->
 - fix(llm-jsonl-importer): the per-line checkpoint upsert keeps a stored `(source_size,
   source_mtime_ms)` instead of overwriting it with `NULL`, so an interrupted line-only write cannot
   degrade a row that already had an identity; the post-loop stamp rewrites it whenever the file
   changed.
   <!-- src: packages/llm-jsonl-importer/src/jsonl-importer-dao.ts:505 · confidence: HIGH -->
+- fix(llm-jsonl-importer): the post-read checkpoint stamps the `(size, mtimeMs)` observed before the
+  file was read, not after. A line a live producer appended between the loop reaching EOF and the
+  stamp used to be recorded as imported and skipped on every later run; it now changes the identity
+  and the next run imports it from the line checkpoint.
+  <!-- src: packages/llm-jsonl-importer/src/importer.ts:274 · confidence: HIGH -->
 
 ### Changed
 

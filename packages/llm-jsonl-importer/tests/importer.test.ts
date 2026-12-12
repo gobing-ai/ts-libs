@@ -1863,6 +1863,43 @@ describe('runJsonlImport identity predicate edge cases (0675 R19)', () => {
         expect(after?.size).toBe(before?.size);
         expect(after?.mtimeMs).toBe(before?.mtimeMs);
     });
+
+    test('a line appended after the read reaches EOF is imported by the next run', async () => {
+        const file = await fixtureFile([
+            JSON.stringify({ id: 'race-1', timestamp: '2026-05-30T00:00:00.000Z', content: 'a' }),
+        ]);
+        const { appendFile } = await import('node:fs/promises');
+        const base = createNodeFileSystem();
+        let appended = false;
+        // A live producer appends between the line loop reaching EOF and the post-loop stamp:
+        // stamping that later identity would mark the unread tail as already imported.
+        const racing: FileSystem = {
+            ...base,
+            readFileStream: undefined,
+            readFile: async (path: string) => {
+                const content = await base.readFile(path);
+                if (!appended) {
+                    appended = true;
+                    await appendFile(
+                        path,
+                        `${JSON.stringify({ id: 'race-2', timestamp: '2026-05-30T00:01:00.000Z', content: 'b' })}\n`,
+                    );
+                }
+                return content;
+            },
+        };
+        const first = await runJsonlImport('antigravity', {
+            db,
+            files: [file],
+            mode: 'incremental',
+            fileSystem: racing,
+        });
+        expect(first.importedRecords).toBe(1);
+
+        const second = await runJsonlImport('antigravity', { db, files: [file], mode: 'incremental' });
+        expect(second.skippedUnchangedFiles).toBe(0);
+        expect(second.importedRecords).toBe(1);
+    });
 });
 
 describe('runJsonlImport codex usage attribution (0678 R3)', () => {
