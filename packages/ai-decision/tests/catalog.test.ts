@@ -98,6 +98,43 @@ describe('loadDecisionCatalog (AC1: typed definitions)', () => {
 });
 
 describe('loadDecisionCatalog (AC2: $schema handling)', () => {
+    test('resolves embedded schemas while retaining schema and semantic validation', async () => {
+        const schema = await Bun.file(joinPath(import.meta.dir, '../schemas/decision-catalog.schema.json')).text();
+        const content = await Bun.file(fixture('valid', 'with-unresolvable-schema.yaml')).text();
+        const calls: string[] = [];
+        const options: CatalogLoadOptions = {
+            resolve: (specifier) => {
+                calls.push(specifier);
+                return '/embedded/package.json';
+            },
+            fileSystem: {
+                readFile: async (path) => {
+                    if (path === '/embedded/package.json') return '{"name":"@gobing-ai/no-such-pkg"}';
+                    if (path === '/embedded/schemas/missing.schema.json') return schema;
+                    throw new Error(`Unexpected embedded read: ${path}`);
+                },
+            },
+        };
+        expect(
+            (await parseDecisionCatalog(content, '/virtual/catalog.yaml', options)).decisions.category?.fallback,
+        ).toBe('a');
+        expect(calls).toContain('@gobing-ai/no-such-pkg/package.json');
+        await expect(
+            parseDecisionCatalog(content.replace('version: 1', 'version: 99'), '/virtual/catalog.yaml', options),
+        ).rejects.toThrow(DecisionCatalogError);
+        await expect(
+            parseDecisionCatalog(content.replace('fallback: a', 'fallback: missing'), '/virtual/catalog.yaml', options),
+        ).rejects.toThrow(DecisionCatalogError);
+        await expect(
+            parseDecisionCatalog(content, '/virtual/catalog.yaml', {
+                ...options,
+                resolve: () => {
+                    throw new Error('resolver unavailable');
+                },
+            }),
+        ).rejects.toThrow('resolver unavailable');
+    });
+
     test('validates a catalog that declares the bundled schema', async () => {
         const catalog = await loadDecisionCatalog(fixture('valid', 'with-schema-ref.yaml'));
         expect(catalog.decisions.escalate?.fallback).toBe(false);

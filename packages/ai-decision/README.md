@@ -5,6 +5,11 @@ The **whole decision plane** in ts-libs (ADR-043/ADR-044/ADR-045): the neutral
 that names them, and the fallback-guaranteed **`DecisionHub`** that serves declarative YAML catalogs.
 Applications depend on this package alone; `@gobing-ai/ts-ai-runner` exports no decision symbol.
 
+`loadDecisionCatalog` and `parseDecisionCatalog` accept `CatalogLoadOptions.resolve`
+(`(specifier, from) => string`) alongside `fileSystem.readFile` for embedded package schemas.
+The resolver follows ts-runtime's package-manifest contract. JSON-schema and semantic validation
+remain enabled; omit both options to use normal filesystem/package resolution.
+
 A catalog declares named, static decision points whose shape follows TypeSafe AI's Jev question
 spec (`type` / `instructions` / `criteria`), with a required `fallback`, so every decision always
 has a concrete answer no matter which backend is configured or available.

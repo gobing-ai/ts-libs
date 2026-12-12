@@ -1,4 +1,4 @@
-import type { FileSystem } from '@gobing-ai/ts-runtime';
+import type { FileSystem, StructuredConfigLoadOptions } from '@gobing-ai/ts-runtime';
 import { createNodeFileSystem, parseStructuredConfig } from '@gobing-ai/ts-runtime';
 import type { Json } from './contract/types';
 import { DecisionCatalogError } from './errors';
@@ -32,6 +32,8 @@ export interface CatalogLoadOptions {
     validateSchema?: boolean;
     /** ts-runtime FileSystem used to read the catalog; defaults to `createNodeFileSystem()`. */
     fileSystem?: Pick<FileSystem, 'readFile'>;
+    /** Package resolver for embedded schemas; uses ts-runtime's default when absent. */
+    resolve?: StructuredConfigLoadOptions['resolve'];
 }
 
 const YAML_SOURCE_PATTERN = /\.(yaml|yml)$/;
@@ -73,6 +75,7 @@ export async function parseDecisionCatalog(
         raw = await parseStructuredConfig(content, source, {
             validateSchema: options.validateSchema ?? true,
             fileSystem: options.fileSystem,
+            resolve: options.resolve,
         });
     } catch (error) {
         // YAML syntax (including duplicate keys) and $schema failures are load failures:
