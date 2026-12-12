@@ -8,6 +8,42 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-11
+
+### Added
+
+- feat(ai-decision): `CatalogLoadOptions.resolve` lets `loadDecisionCatalog` / `parseDecisionCatalog`
+  hand ts-runtime a package resolver for `$schema` specifiers that `node_modules` cannot serve, as in
+  a Bun standalone binary. The option is forwarded to `parseStructuredConfig`; JSON-schema and
+  semantic validation stay on unless `validateSchema` says otherwise.
+  <!-- src: packages/ai-decision/src/catalog.ts:36, packages/ai-decision/src/catalog.ts:78 · confidence: HIGH -->
+
+### Fixed
+
+- fix(ai-runner): `TurnSession.startTurn` honors `timeoutMs` and `signal`, which were declared but
+  ignored. A deadline (finite, non-negative, else `RangeError`) or an abort requests native
+  cancellation behind the existing cancel grace, and a pre-aborted signal settles the turn
+  `not-started` without writing a prompt. Settlement removes the timer and the abort listener.
+  <!-- src: packages/ai-runner/src/turn-session.ts:475, packages/ai-runner/src/turn-session.ts:485, packages/ai-runner/src/turn-session.ts:512 · confidence: HIGH -->
+- fix(llm-jsonl-importer): an incremental run stamps the file identity after reading a file to EOF
+  even when the stored row's identity is `NULL` (pre-migration checkpoint, or a run killed
+  mid-file). Before, such a row never armed the identity short-circuit and re-read its whole file on
+  every tick — the Dec 2026 history refresh re-read 8.5k JSONL files / 3.3 GB per tick until the
+  600s job deadline fired.
+  <!-- src: packages/llm-jsonl-importer/src/importer.ts:690, packages/llm-jsonl-importer/src/importer.ts:694 · confidence: HIGH -->
+- fix(llm-jsonl-importer): the per-line checkpoint upsert keeps a stored `(source_size,
+  source_mtime_ms)` instead of overwriting it with `NULL`, so an interrupted line-only write cannot
+  degrade a row that already had an identity; the post-loop stamp rewrites it whenever the file
+  changed.
+  <!-- src: packages/llm-jsonl-importer/src/jsonl-importer-dao.ts:505 · confidence: HIGH -->
+
+### Changed
+
+- docs(decision): record the operator's `npm deprecate` run for the five retired decision packages
+  (0603639e). `docs/PACKAGE_RELEASE.md` now points `ts-laya-mlx` at `>=0.9.1`, which loads its own
+  ONNX model, and task 0130 is closed with the publish-run and registry evidence.
+  <!-- src: docs/PACKAGE_RELEASE.md:232, docs/PACKAGE_RELEASE.md:241, docs/tasks/0130_document-and-run-npm-deprecation-of-the-five-retired-decisio.md:142 · confidence: HIGH -->
+
 ## [0.9.1] - 2026-12-02
 
 ### Added
