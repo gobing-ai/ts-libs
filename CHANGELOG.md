@@ -8,6 +8,37 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+## [0.9.3] - 2026-12-14
+
+### Added
+
+- feat(ai-runner): `gemini-api` and `fx` register as tier-1 coding agents (a92ff2e2). Both carry help, version,
+  prompt and auth commands, a session capability row (`verifiedAgainst` `0.5.0` / `0.0.20`), a doctor
+  auth probe, README rows and the refreshed golden transcript; `gemini-api-cli` aliases `gemini-api`,
+  and `fm` stays last in `DISPLAY_ORDER`.
+  <!-- src: packages/ai-runner/src/agents/shims.ts:231, packages/ai-runner/src/agents/shims.ts:266, packages/ai-runner/src/agents/shims.ts:575 · confidence: HIGH -->
+
+### Fixed
+
+- fix(ai-runner): an `fx` auth probe that terminates without an exit code (killed by a signal) now
+  reports `unknown` instead of treating the missing code as success (6812c551).
+  <!-- src: packages/ai-runner/src/agents/auth-shims.ts:172 · confidence: HIGH -->
+
+### Changed
+
+- docs(features): tasks 0131–0134 moved off the root `O` feature or an empty edge to child features
+  `O7`, `O8`, `N2` and `A4`; `P` moved under `A` as `A5` (gemini-api) and `A6` (fx), with the new
+  satellites filled and the feature index refreshed (4e6a6170).
+
+### Other
+
+- test(ai-runner): the fake turn child harness reads stdout through `readLines`, waits for its ready
+  frame before feeding input, and closes stdin in `finally` so sleeping scripts exit (0752f2cf).
+  <!-- src: packages/ai-runner/tests/testing/fake-turn-agent.test.ts:34, packages/ai-runner/tests/testing/fake-turn-agent.test.ts:39 · confidence: HIGH -->
+- test(ai-runner): per-test budgets on the real-child turn-session cases are raised to 15–20 s so
+  host load no longer trips them (4112a558).
+  <!-- src: packages/ai-runner/tests/turn-session.test.ts:24, packages/ai-runner/tests/testing/fake-turn-agent.test.ts:75 · confidence: HIGH -->
+
 ## [0.9.2] - 2026-12-11
 
 ### Added
