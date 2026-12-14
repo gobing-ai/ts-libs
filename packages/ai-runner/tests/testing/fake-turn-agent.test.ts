@@ -31,32 +31,25 @@ async function driveChild(
         proc.stdin.write(s);
         await proc.stdin.flush();
     };
-    const feedPromise = feed(write).catch(() => undefined);
-    if (opts.endStdinAfterFeed) {
-        await feedPromise;
-        proc.stdin.end(); // ignore-cancel scripts sleep forever: EOF is the only exit path
-    }
-    const dec = new TextDecoder();
-    let buffer = '';
+    const lines = readLines(proc.stdout);
     const frames: TurnWireEvent[] = [];
-    const reader = proc.stdout.getReader();
-    for (;;) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        buffer += dec.decode(chunk.value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() ?? '';
-        for (const line of lines) {
-            if (!line.trim()) continue;
-            for (const frame of scriptDriver.decode(line)) frames.push(frame);
-        }
-        if (stop(frames)) break;
-    }
-    await feedPromise;
     try {
-        proc.stdin.end(); // scripts may keep sleeping: stdin EOF is the deterministic exit path
-    } catch {
-        // already ended
+        // Match the session protocol by waiting for the child before sending commands.
+        const ready = await lines.next();
+        expect(ready.value).toContain('"ctl":"ready"');
+        await feed(write);
+        if (opts.endStdinAfterFeed) proc.stdin.end();
+        for await (const line of lines) {
+            if (line.trim()) frames.push(...scriptDriver.decode(line));
+            if (stop(frames)) break;
+        }
+    } finally {
+        await lines.return(undefined);
+        try {
+            proc.stdin.end(); // EOF lets the child exit even when a script is sleeping.
+        } catch {
+            // already ended
+        }
     }
     const exitCode = await proc.exited;
     return { frames, exitCode };
