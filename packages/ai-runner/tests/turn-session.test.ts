@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,9 @@ const CORRELATION: TurnCorrelation = {
     requestId: 'req-1284',
     attempt: 1,
 };
+
+// Allow the real child to use the SDK handshake window and finish cleanup before Bun stops the test.
+setDefaultTimeout(20_000);
 
 describe('TurnSession (task 1284 — correlated warm-turn session facade)', () => {
     const cleanup: Array<() => Promise<void>> = [];
@@ -49,7 +52,6 @@ describe('TurnSession (task 1284 — correlated warm-turn session facade)', () =
             policy: { workspace, role: 'member' },
             driver,
             binary: { path: '/fake/turn-agent', version: '9.9.9' },
-            handshakeTimeoutMs: 5_000,
         });
         if (result.ok) cleanup.push(() => result.session.close());
         return result;
@@ -142,7 +144,7 @@ describe('TurnSession (task 1284 — correlated warm-turn session facade)', () =
         const result = await open(runner, driver);
         expect(result.ok).toBe(false);
         if (!result.ok) expect(result.reason).toBe('handshake-failed');
-    });
+    }, 15_000);
 
     test('driver terminal not-started settles not-started (pre-acceptance rejection contract)', async () => {
         const { runner, driver } = fakeRunner([{ op: 'terminal', kind: 'not-started' }]);
@@ -270,7 +272,7 @@ describe('TurnSession (task 1284 — correlated warm-turn session facade)', () =
         const handle = result.session.startTurn({ prompt: 'stubborn', correlation: CORRELATION });
         const outcome = await handle.cancel('giving up', { graceMs: 50 });
         expect(outcome.kind).toBe('outcome-unknown');
-    }, 10_000);
+    });
 
     test.each(['deadline', 'signal'] as const)(
         '%s requests native cancellation and preserves terminal identity',

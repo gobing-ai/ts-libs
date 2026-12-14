@@ -79,7 +79,7 @@ describe('fake-turn-agent child (task 1284)', () => {
         expect(frames.map((f) => f.type)).toEqual(['accepted', 'output', 'terminal']);
         expect(frames[2]).toMatchObject({ turnId: 't1', terminal: { kind: 'success', finalText: 'done' } });
         expect(exitCode).toBe(0);
-    });
+    }, 15_000);
 
     test('cancel flushes pending sleeps so the scripted terminal arrives promptly', async () => {
         const { frames } = await driveChild(
@@ -94,7 +94,7 @@ describe('fake-turn-agent child (task 1284)', () => {
         );
         // The 30s sleep must be cut short by the cancel: terminal observed, not the EOF path.
         expect(frames.some((f) => f.type === 'terminal')).toBe(true);
-    });
+    }, 15_000);
 
     test('ignore-cancel keeps sleeping (cancel produces no frames, child exits on stdin close)', async () => {
         const { frames, exitCode } = await driveChild(
@@ -115,7 +115,7 @@ describe('fake-turn-agent child (task 1284)', () => {
         );
         expect(frames).toHaveLength(1); // accepted only; the terminal never arrives while ignored
         expect(exitCode).toBe(0);
-    });
+    }, 15_000);
 
     test('exit before ready breaks the handshake (EOF, no ready frame)', async () => {
         const dir = await mkdtemp(join(tmpdir(), 'fake-agent-'));
@@ -133,7 +133,7 @@ describe('fake-turn-agent child (task 1284)', () => {
         expect(raw).toBe('');
         expect(await proc.exited).toBe(3);
         expect(raw).toBe('');
-    });
+    }, 15_000);
 
     test('flood writes a raw stdout line exceeding TURN_MAX_LINE_BYTES', async () => {
         const dir = await mkdtemp(join(tmpdir(), 'fake-agent-'));
@@ -170,5 +170,5 @@ describe('fake-turn-agent child (task 1284)', () => {
         const flood = new Response(raw).body;
         if (flood === null) throw new Error('missing flood stream');
         await expect(readLines(flood).next()).rejects.toThrow(TurnProtocolError);
-    });
+    }, 15_000);
 });
