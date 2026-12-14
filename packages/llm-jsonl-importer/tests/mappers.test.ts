@@ -1462,6 +1462,97 @@ describe('grokSplit', () => {
 });
 
 // ---------------------------------------------------------------------------
+// E21 R1 — tool-call started_at from the issuing message timestamp
+// ---------------------------------------------------------------------------
+
+describe('tool-call started_at from the issuing message timestamp (E21 R1)', () => {
+    const TS = '2026-08-07T00:00:00.000Z';
+    const toolCall = (entries: readonly SplitEntry[]) =>
+        entries.find((entry) => entry.targetTable === 'history_tool_call');
+
+    test('claude: tool_use inherits the assistant message timestamp', () => {
+        const entries = claudeSplit({
+            sessionId: 'sess-1',
+            type: 'assistant',
+            timestamp: TS,
+            content: [{ type: 'tool_use', id: 'toolu-e21', name: 'Bash', input: { command: 'ls' } }],
+        });
+        expect(toolCall(entries)?.record.started_at).toBe(TS);
+        expect(toolCall(entries)?.record.started_at).toBe(entries[0]?.record.ts);
+    });
+
+    test('claude: a message with no timestamp leaves started_at undefined', () => {
+        const entries = claudeSplit({
+            sessionId: 'sess-1',
+            type: 'assistant',
+            content: [{ type: 'tool_use', id: 'toolu-e21', name: 'Bash', input: { command: 'ls' } }],
+        });
+        expect(toolCall(entries)?.record.started_at).toBeUndefined();
+    });
+
+    test('pi: toolCall inherits the assistant message timestamp', () => {
+        const entries = piSplit({
+            id: 'sess-1',
+            type: 'assistant',
+            timestamp: TS,
+            content: [{ type: 'toolCall', id: 'tc-e21', name: 'Bash', input: { command: 'ls' } }],
+        });
+        expect(toolCall(entries)?.record.started_at).toBe(TS);
+        expect(toolCall(entries)?.record.started_at).toBe(entries[0]?.record.ts);
+    });
+
+    test('omp: toolCall inherits the assistant message timestamp', () => {
+        const entries = ompSplit({
+            id: 'sess-1',
+            type: 'assistant',
+            ts: TS,
+            content: [{ toolCall: { name: 'Bash', input: { command: 'ls' } } }],
+        });
+        expect(toolCall(entries)?.record.started_at).toBe(TS);
+        expect(toolCall(entries)?.record.started_at).toBe(entries[0]?.record.ts);
+    });
+
+    test('codex: function_call inherits the message timestamp', () => {
+        const entries = codexSplit({
+            session_id: 'sess-1',
+            type: 'assistant',
+            timestamp: TS,
+            payload: {
+                content: 'running',
+                response_item: { function_call: { name: 'Bash', arguments: { command: 'ls' } } },
+            },
+        });
+        expect(toolCall(entries)?.record.started_at).toBe(TS);
+        expect(toolCall(entries)?.record.started_at).toBe(entries[0]?.record.ts);
+    });
+
+    test('agy: tool_calls inherit the PLANNER_RESPONSE timestamp', () => {
+        const entries = agySplit({
+            type: 'PLANNER_RESPONSE',
+            step_index: 3,
+            created_at: TS,
+            content: 'plan',
+            tool_calls: [{ name: 'run', arguments: { command: 'ls' } }],
+        });
+        expect(toolCall(entries)?.record.started_at).toBe(TS);
+        expect(toolCall(entries)?.record.started_at).toBe(entries[0]?.record.ts);
+    });
+
+    test('grok: tool_call_update keeps completed_at and no started_at', () => {
+        const entries = grokSplit({
+            ts: TS,
+            type: 'tool_call_update',
+            session_id: 'sess-1',
+            seq: 3,
+            title: 'Bash',
+            rawInput: { cmd: 'ls' },
+        });
+        expect(entries[1]?.record.completed_at).toBe(TS);
+        expect(entries[1]?.record.started_at).toBeUndefined();
+    });
+});
+
+// ---------------------------------------------------------------------------
 // Field maps
 // ---------------------------------------------------------------------------
 

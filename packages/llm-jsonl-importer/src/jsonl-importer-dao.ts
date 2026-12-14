@@ -515,8 +515,9 @@ export function checkpointUpsertOp(
  * unindexed predicate. Idempotent: re-imports write the same values.
  *
  * Bounds are written alongside a FALLBACK duration so the figure is auditable;
- * a wallTimeMs-derived duration keeps `started_at`/`completed_at` NULL so the
- * two measurement paths stay distinguishable.
+ * `started_at` is COALESCEd so a wallTimeMs-derived duration keeps the mapper's
+ * issuing-message start time (a native bound still wins when non-null) while
+ * `completed_at` stays NULL — the two measurement paths stay distinguishable.
  */
 function toolCallDurationUpdateOp(
     recordHash: string,
@@ -526,7 +527,7 @@ function toolCallDurationUpdateOp(
 ): DbBatchOp {
     return {
         sql: `UPDATE history_tool_call
-              SET started_at = ?, completed_at = ?, duration_ms = ?
+              SET started_at = COALESCE(?, started_at), completed_at = ?, duration_ms = ?
               WHERE record_hash = ?`,
         params: [startedAt, completedAt, durationMs, recordHash],
     };

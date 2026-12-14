@@ -60,8 +60,11 @@ interface SplitRecord {
 //   - otherwise the fallback `toolResult.timestamp − toolCall message timestamp`
 //     when both are parseable AND the delta is in [0, 3_600_000]; an implausible
 //     delta stays NULL so the unmeasured count stays honest;
-//   - started_at / completed_at are written alongside a FALLBACK figure so it is
-//     auditable (wallTimeMs rows keep both NULL — the two stay distinguishable);
+//   - started_at is written alongside a FALLBACK figure so it is auditable; the
+//     mapper already stamped the issuing message's ts as started_at, so a
+//     wallTimeMs attach keeps that start (COALESCE) and leaves completed_at NULL
+//     (E21 R2) — a native pi bound still replaces it because a non-null value wins.
+//     The two measurement paths stay distinguishable through completed_at;
 //   - an unmatched toolCallId attaches nothing and never fails the import.
 //
 // The in-memory map covers the common (fresh-import) case without extra queries;

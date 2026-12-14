@@ -8,6 +8,11 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+### Fixed
+
+- fix(llm-jsonl-importer): tool-call rows record `started_at` from the issuing message's timestamp for `claude`, `pi`, `omp`, `codex`, `agy` and `deepseek` (grok and gemini keep their existing bounds), and the duration attach writes `started_at = COALESCE(?, started_at)` so a wall-time result keeps that start and never NULLs it — `completed_at` stays NULL there, keeping native wall-time and fallback rows distinguishable.
+  <!-- src: packages/llm-jsonl-importer/src/mappers.ts:1307, packages/llm-jsonl-importer/src/jsonl-importer-dao.ts:530 · confidence: HIGH -->
+
 ## [0.9.3] - 2026-12-14
 
 ### Added

@@ -267,6 +267,22 @@ describe('deepseek importer (task 0067)', () => {
         expect('source_record_id' in (entries[0]?.record ?? {})).toBe(false);
     });
 
+    test('R1 (E21) — a deepseek tool-call inherits the message timestamp', () => {
+        const entries = dshSplit({
+            type: 'assistant/message',
+            seq: 2,
+            time: 1726088423000,
+            data: {
+                message: {
+                    role: 'assistant',
+                    content: [{ type: 'tool-call', id: 'c-e21', name: 'read', arguments: '{"file":"a"}' }],
+                },
+            },
+        });
+        const call = entries.find((entry) => entry.targetTable === 'history_tool_call');
+        expect(call?.record.started_at).toBe(new Date(1726088423000).toISOString());
+    });
+
     test('R9 — registry entry is wired under the deepseek source key', () => {
         const definition = getSourceDefinition('deepseek');
         expect(definition.defaultRoots).toEqual(['.dsh/sessions']);

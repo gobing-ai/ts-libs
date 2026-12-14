@@ -1585,7 +1585,11 @@ describe('runJsonlImport omp tool durations (0564 R1)', () => {
         const rows = await r1ToolRows(db);
         expect(rows).toHaveLength(4);
         const byId = new Map(rows.map((r) => [r.call_id, r]));
-        expect(byId.get('call-w')).toMatchObject({ duration_ms: 1235, started_at: null, completed_at: null });
+        expect(byId.get('call-w')).toMatchObject({
+            duration_ms: 1235,
+            started_at: R1_ASSISTANT_TS,
+            completed_at: null,
+        });
         expect(byId.get('call-f')).toMatchObject({
             duration_ms: 2500,
             started_at: R1_ASSISTANT_TS,
@@ -1994,6 +1998,88 @@ describe('runJsonlImport pi tool durations (1131 R2)', () => {
                 call_id: 'call-pi',
                 duration_ms: 1234,
                 started_at: '2026-08-14T05:11:15.256Z',
+                completed_at: '2026-08-14T05:11:16.490Z',
+            },
+        ]);
+    });
+
+    test('wall time keeps the message start, leaves completed_at NULL and records the wall time', async () => {
+        const file = await namedFixtureFile('e21-pi-walltime', [
+            JSON.stringify({
+                type: 'message',
+                id: 'evt-1',
+                timestamp: '2026-08-14T05:11:13.990Z',
+                message: {
+                    role: 'assistant',
+                    content: [{ type: 'toolCall', id: 'call-w-pi', name: 'Bash', arguments: { command: 'echo pi' } }],
+                },
+            }),
+            JSON.stringify({
+                type: 'message',
+                id: 'evt-2',
+                timestamp: '2026-08-14T05:11:16.490Z',
+                message: {
+                    role: 'toolResult',
+                    toolCallId: 'call-w-pi',
+                    toolName: 'bash',
+                    content: [{ type: 'text', text: 'ok' }],
+                    details: { wallTimeMs: 432.4 },
+                    isError: false,
+                },
+            }),
+        ]);
+
+        await runJsonlImport('pi', { db, files: [file], mode: 'force-file', now: fixedNow });
+        const rows = await db.queryAll<{
+            duration_ms: number | null;
+            started_at: string | null;
+            completed_at: string | null;
+        }>('SELECT duration_ms, started_at, completed_at FROM history_tool_call');
+        expect(rows).toEqual([
+            {
+                duration_ms: 432,
+                started_at: '2026-08-14T05:11:13.990Z',
+                completed_at: null,
+            },
+        ]);
+    });
+
+    test('a fallback-timed pi row has both the message start and the result completion', async () => {
+        const file = await namedFixtureFile('e21-pi-fallback', [
+            JSON.stringify({
+                type: 'message',
+                id: 'evt-1',
+                timestamp: '2026-08-14T05:11:13.990Z',
+                message: {
+                    role: 'assistant',
+                    content: [{ type: 'toolCall', id: 'call-f-pi', name: 'Bash', arguments: { command: 'echo pi' } }],
+                },
+            }),
+            JSON.stringify({
+                type: 'message',
+                id: 'evt-2',
+                timestamp: '2026-08-14T05:11:16.490Z',
+                message: {
+                    role: 'toolResult',
+                    toolCallId: 'call-f-pi',
+                    toolName: 'bash',
+                    content: [{ type: 'text', text: 'ok' }],
+                    details: {},
+                    isError: false,
+                },
+            }),
+        ]);
+
+        await runJsonlImport('pi', { db, files: [file], mode: 'force-file', now: fixedNow });
+        const rows = await db.queryAll<{
+            duration_ms: number | null;
+            started_at: string | null;
+            completed_at: string | null;
+        }>('SELECT duration_ms, started_at, completed_at FROM history_tool_call');
+        expect(rows).toEqual([
+            {
+                duration_ms: 2500,
+                started_at: '2026-08-14T05:11:13.990Z',
                 completed_at: '2026-08-14T05:11:16.490Z',
             },
         ]);
