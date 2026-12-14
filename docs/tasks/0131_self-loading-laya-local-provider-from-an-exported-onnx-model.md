@@ -4,8 +4,8 @@ name: Self-loading laya-local provider from an exported ONNX model directory
 status: done
 template: feature-impl
 created_at: 2026-12-03T05:07:11.815Z
-updated_at: "2026-12-03T07:03:53.477Z"
-feature_id: O
+updated_at: "2026-12-14T21:42:11.221Z"
+feature_id: O7
 
 priority: P2
 estimate_hours: 7
@@ -157,10 +157,7 @@ Also stale: the `DecisionMakerRegistry.dispose` doc comment (`registry.ts:210-21
 
 ### References
 
-- Feature O (ts-ai-decision consolidation); ADR-044 (`docs/00_ADR.md:937-951`); `docs/design/ai-decision-consolidation.md`.
-- Upstream: `https://github.com/NandhaKishorM/laya/tree/v0.5.12/laya-ts` (commit `a105ae3e720666d8b75907ce2e77576344829718`); `Agent.load` at `laya-ts/src/agent.ts:1000-1065`; Node bundle and onnxruntime loading at `laya-ts/src/providers.ts:206,320-410,502-560`.
-- Dependent: task 0132 (readiness table consumes the laya-local resolution order).
-- Concurrent: task 0130 (`wip`, npm deprecation; no file overlap).
+- Feature O7; ADR-044 (`docs/00_ADR.md:937-951`); `docs/design/ai-decision-consolidation.md`.
 
 ### History
 

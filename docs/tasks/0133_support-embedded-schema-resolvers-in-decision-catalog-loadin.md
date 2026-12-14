@@ -4,12 +4,13 @@ name: Support embedded schema resolvers in decision catalog loading
 status: done
 template: issue
 created_at: 2026-12-09T17:26:12.339Z
-updated_at: "2026-12-09T18:01:00.033Z"
+updated_at: "2026-12-14T21:42:02.409Z"
 
 ac_altitude: task-local
 ac_numbering: task-local
 done_forced: "false"
 done_reason: unforced close
+feature_id: N2
 ---
 
 ## 0133. Support embedded schema resolvers in decision catalog loading
@@ -71,15 +72,15 @@ packages/ai-decision/src/catalog.ts exposes and forwards resolve; tests/catalog.
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | packages/ai-decision/src/catalog.ts:30 and :75 expose and forward the optional ts-runtime resolver alongside fileSystem; schema, Zod and cross-field validation remain enabled. |
-| R2 | MET | packages/ai-decision/tests/catalog.test.ts:105 exercises embedded success, JSON-schema refusal, semantic refusal and resolver errors. RED P2-schema-red.log then GREEN P2-schema-green.log; included in the final full gate. |
-| R3 | MET | packages/ai-decision/README.md:8 documents the manifest resolver. All-package build P2-sdk-final-build.log PASS; unchanged spur-check P2-sdk-final-idle-gate.log PASS (3282 tests, zero failures, all54 pre/post rules and60/60 fixtures). Spur verifies source/bundle/compiled behavior and a fresh patched SDK install. |
+| R1 | MET | Public file loading forwards the options to the parser, which passes the resolver through to structured-config validation and then applies Zod and cross-field validation. `packages/ai-decision/src/catalog.ts:50-101` and `packages/ai-decision/tests/catalog.test.ts:100-136`. |
+| R2 | MET | Embedded resolution succeeds, while invalid schema input, invalid fallback semantics, and resolver failure each reject. `packages/ai-decision/tests/catalog.test.ts:100-136`. |
+| R3 | MET | The README documents the additive resolver and validation contract. `packages/ai-decision/README.md:8-11`. Final repository gate and all-package build passed. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 | MET | test | packages/ai-decision/src/catalog.ts:30 and :75 expose and forward the optional ts-runtime resolver alongside fileSystem; schema, Zod and cross-field validation remain enabled. |
-| AC2 | MET | test | packages/ai-decision/tests/catalog.test.ts:105 exercises embedded success, JSON-schema refusal, semantic refusal and resolver errors. RED P2-schema-red.log then GREEN P2-schema-green.log; included in the final full gate. |
-| AC3 | MET | test | packages/ai-decision/README.md:8 documents the manifest resolver. All-package build P2-sdk-final-build.log PASS; unchanged spur-check P2-sdk-final-idle-gate.log PASS (3282 tests, zero failures, all54 pre/post rules and60/60 fixtures). Spur verifies source/bundle/compiled behavior and a fresh patched SDK install. |
+| AC1 — Embedded catalog resolves through the caller context | MET | test | The embedded manifest and schema fixture resolves and parses through the public parser. `packages/ai-decision/tests/catalog.test.ts:100-121`. |
+| AC2 — Invalid schema and decision semantics reject | MET | test | Invalid schema version, unresolved fallback and thrown resolver all reject. `packages/ai-decision/tests/catalog.test.ts:122-136`. |
+| AC3 — Additive API is documented and gates pass | MET | command | `packages/ai-decision/README.md:8-11`; `bun run spur-check` and `bun run build` passed. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

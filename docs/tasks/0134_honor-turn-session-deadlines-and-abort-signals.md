@@ -4,12 +4,13 @@ name: Honor turn session deadlines and abort signals
 status: done
 template: issue
 created_at: 2026-12-09T17:34:50.454Z
-updated_at: "2026-12-12T06:37:50.618Z"
+updated_at: "2026-12-14T21:42:04.231Z"
 
 ac_altitude: task-local
 ac_numbering: task-local
 done_forced: "false"
 done_reason: unforced close
+feature_id: A4
 ---
 
 ## 0134. Honor turn session deadlines and abort signals
@@ -71,15 +72,15 @@ packages/ai-runner/src/turn-session.ts consumes the interface input, requests bo
 
 | Requirement | Status | Evidence |
 |-------------|--------|----------|
-| R1 | MET | packages/ai-runner/src/turn-session.ts:471 consumes the declared timeoutMs/signal inputs through native cancel with unchanged bounded grace and native terminal identity. Failure-first tests P2-runner-red.log; final full gate PASS. Spur consumer P2-runner-consumer-green.log has nine passing native/replay scenarios and125 assertions, including the previously timed-out deadline. |
-| R2 | MET | packages/ai-runner/tests/turn-session.test.ts covers pre-abort with no prompt, reusable session, terminal cleanup of deadline and abort listener, and invalid finite-budget refusal before mutation. All28 turn-session tests pass in the full gate. |
-| R3 | MET | Existing cancel/native terminal attribution remains intact. README documents semantics. All-package build P2-sdk-final-build.log PASS; unchanged spur-check P2-sdk-final-idle-gate.log PASS (3282 tests, zero failures, all54 pre/post rules and60/60 fixtures). No timeout/threshold/assertion relaxation; no speculative stderr fix or isolation-mode change. |
+| R1 | MET | Deadline and live abort request the existing native cancellation path with bounded grace. `packages/ai-runner/src/turn-session.ts:517-550` and `packages/ai-runner/tests/turn-session.test.ts:275-298`. |
+| R2 | MET | Pre-aborted turns settle before writing and terminal cleanup clears the timer and listener. `packages/ai-runner/src/turn-session.ts:492-529` and `packages/ai-runner/tests/turn-session.test.ts:300-350`. |
+| R3 | MET | Tests preserve terminal identity and prove a subsequent turn works. `packages/ai-runner/tests/turn-session.test.ts:275-320`. The historical failure-first receipt `.spur/run/P2-runner-red.log:109-123` records failures for pre-abort and cleanup before implementation. |
 
 | Acceptance Criteria | Status | Evidence Type | Evidence |
 |---------------------|--------|---------------|----------|
-| AC1 | MET | test | packages/ai-runner/src/turn-session.ts:471 consumes the declared timeoutMs/signal inputs through native cancel with unchanged bounded grace and native terminal identity. Failure-first tests P2-runner-red.log; final full gate PASS. Spur consumer P2-runner-consumer-green.log has nine passing native/replay scenarios and125 assertions, including the previously timed-out deadline. |
-| AC2 | MET | test | packages/ai-runner/tests/turn-session.test.ts covers pre-abort with no prompt, reusable session, terminal cleanup of deadline and abort listener, and invalid finite-budget refusal before mutation. All28 turn-session tests pass in the full gate. |
-| AC3 | MET | test | Existing cancel/native terminal attribution remains intact. README documents semantics. All-package build P2-sdk-final-build.log PASS; unchanged spur-check P2-sdk-final-idle-gate.log PASS (3282 tests, zero failures, all54 pre/post rules and60/60 fixtures). No timeout/threshold/assertion relaxation; no speculative stderr fix or isolation-mode change. |
+| AC1 — Deadline and abort use native cancellation | MET | test | Deadline and signal cases each assert interruption and native terminal identity. Missing native evidence still produces outcome-unknown at grace expiry. `packages/ai-runner/tests/turn-session.test.ts:261-298`. |
+| AC2 — Pre-abort and terminal cleanup preserve session safety | MET | test | No prompt write on pre-abort, no stale cancellation after settlement, listener removed, invalid numeric budgets reject. `packages/ai-runner/tests/turn-session.test.ts:300-363`. |
+| AC3 — Native attribution and session reuse survive regression proofs | MET | test | Native turn identity survives cancellation and the pre-aborted session runs a fresh turn successfully. `packages/ai-runner/tests/turn-session.test.ts:275-320`. |
 - Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review

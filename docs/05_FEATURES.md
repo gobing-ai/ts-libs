@@ -25,6 +25,9 @@ Feature satellites are owned by `spur feature`. The generated, authoritative ros
 | A1 | ↳ Add Grok coding agent to ts-ai-runner | ✅ done | [`A1_add-grok-coding-agent-to-ts-ai-runner.md`](features/A1_add-grok-coding-agent-to-ts-ai-runner.md) |
 | A2 | ↳ Provider-neutral DecisionMaker over TypeSafe Jev | ✅ done | [`A2_provider-neutral-decisionmaker-over-typesafe-jev-in-ts-ai-runner.md`](features/A2_provider-neutral-decisionmaker-over-typesafe-jev-in-ts-ai-runner.md) |
 | A3 | ↳ Hosted Clef decision backend (ADR-037) | ✅ done | [`A3_cloudflare-clef-decision-backend-in-ts-decision-clef.md`](features/A3_cloudflare-clef-decision-backend-in-ts-decision-clef.md) |
+| A4 | ↳ Turn session deadlines and abort signals | ✅ done | [`A4_turn-session-deadlines-and-abort-signals.md`](features/A4_turn-session-deadlines-and-abort-signals.md) |
+| A5 | ↳ gemini-api coding agent shim in ts-ai-runner | ✅ done | [`A5_gemini-api-coding-agent-shim-in-ts-ai-runner.md`](features/A5_gemini-api-coding-agent-shim-in-ts-ai-runner.md) |
+| A6 | ↳ fx coding agent shim in ts-ai-runner | ✅ done | [`A6_fx-coding-agent-shim-in-ts-ai-runner.md`](features/A6_fx-coding-agent-shim-in-ts-ai-runner.md) |
 | B | ts-db | 🔶 partial | [`B_ts-db.md`](features/B_ts-db.md) |
 | C | ts-dual-workflow-engine | ⏳ planned | [`C_ts-dual-workflow-engine.md`](features/C_ts-dual-workflow-engine.md) |
 | C1 | ↳ Workflow YAML rule-style extensions | ✅ done | [`C1_workflow-yaml-rule-style-extensions.md`](features/C1_workflow-yaml-rule-style-extensions.md) |
@@ -45,9 +48,12 @@ Feature satellites are owned by `spur feature`. The generated, authoritative ros
 | M | Reusable browser profile automation | ✅ done | [`M_reusable-browser-profile-automation.md`](features/M_reusable-browser-profile-automation.md) |
 | N | Declarative AI decision catalog and hub in ts-ai-decision | 🔶 partial | [`N_declarative-ai-decision-catalog-and-hub-in-ts-ai-decision.md`](features/N_declarative-ai-decision-catalog-and-hub-in-ts-ai-decision.md) |
 | N1 | ↳ Decision hub answer validation | ✅ done | [`N1_decision-hub-answer-validation.md`](features/N1_decision-hub-answer-validation.md) |
-| O | Decision models and decision makers | ⏳ planned | [`O_decision-models-and-decision-makers.md`](features/O_decision-models-and-decision-makers.md) |
+| N2 | ↳ Embedded schema resolvers in decision catalog loading | ✅ done | [`N2_embedded-schema-resolvers-in-decision-catalog-loading.md`](features/N2_embedded-schema-resolvers-in-decision-catalog-loading.md) |
+| O | Decision models and decision makers | 🔶 partial | [`O_decision-models-and-decision-makers.md`](features/O_decision-models-and-decision-makers.md) |
 | O1 | ↳ LLM agents as decision makers and decision-backend boundary cleanup | ✅ done | [`O1_llm-agents-as-decision-makers-and-decision-backend-boundary-cleanup.md`](features/O1_llm-agents-as-decision-makers-and-decision-backend-boundary-cleanup.md) |
 | O2 | ↳ Decision maker fallback chains, shadow makers and fallback diagnostics | ✅ done | [`O2_decision-maker-fallback-chains-shadow-makers-and-fallback-diagnostics.md`](features/O2_decision-maker-fallback-chains-shadow-makers-and-fallback-diagnostics.md) |
 | O3 | ↳ Gemini Decision 1 and GPT-6 Luna DecisionMaker drivers (ADR-042) | ✅ done | [`O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md`](features/O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md) |
+| O7 | ↳ Self-loading laya-local provider from an exported ONNX model directory | ✅ done | [`O7_self-loading-laya-local-provider-from-an-exported-onnx-model-directory.md`](features/O7_self-loading-laya-local-provider-from-an-exported-onnx-model-directory.md) |
+| O8 | ↳ Side-effect-free maker readiness and supervisable kev-local spawn | ✅ done | [`O8_side-effect-free-maker-readiness-and-supervisable-kev-local-spawn.md`](features/O8_side-effect-free-maker-readiness-and-supervisable-kev-local-spawn.md) |
 
 **Status legend:** ✅ done · 🔶 partial · ⏳ planned · 💤 deferred

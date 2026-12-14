@@ -4,8 +4,8 @@ name: Side-effect-free maker readiness, configured-only built-ins and a supervis
 status: done
 template: feature-impl
 created_at: 2026-12-03T05:07:12.316Z
-updated_at: "2026-12-03T06:57:14.072Z"
-feature_id: O
+updated_at: "2026-12-14T21:42:11.675Z"
+feature_id: O8
 
 priority: P2
 estimate_hours: 4
@@ -148,9 +148,7 @@ Requested by Spur (task 1529, 2026-12-02) under the same boundary: ts-libs owns 
 
 ### References
 
-- Feature O; ADR-045/046 (`docs/00_ADR.md:953-990`); `docs/design/ai-decision-catalog.md:221`.
-- Depends on task 0131 (laya-local `modelDir` resolution).
-- Concurrent: task 0130 (`wip`, npm deprecation; no file overlap).
+- Feature O8; ADR-045/046 (`docs/00_ADR.md:953-990`); `docs/design/ai-decision-catalog.md:221`.
 
 ### History
 
