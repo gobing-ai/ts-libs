@@ -165,10 +165,11 @@ async function checkGeminiApiAuth(
  * `fx status --json` emits `{ kind: "status", auth: "fx login" | ..., auth_expired?: boolean, auth_refreshable?: boolean }`.
  */
 async function checkFxAuth(runner: AiRunner, timeout: number): Promise<AuthState> {
-    const command = runner.runAuthCommand('fx', { timeout });
-    if (command === null) return 'unknown';
     try {
+        const command = runner.runAuthCommand('fx', { timeout });
+        if (command === null) return 'unknown';
         const result = await command;
+        if (result.exitCode === null) return 'unknown';
         if (result.exitCode !== 0) return 'unauthenticated';
         const parsed: unknown = JSON.parse(result.stdout);
         if (typeof parsed !== 'object' || parsed === null) return 'unknown';

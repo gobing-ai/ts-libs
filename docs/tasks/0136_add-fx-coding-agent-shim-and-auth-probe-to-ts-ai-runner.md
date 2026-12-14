@@ -4,7 +4,7 @@ name: Add fx coding agent shim and auth probe to ts-ai-runner
 status: done
 template: feature-impl
 created_at: 2026-12-14T21:34:30.296Z
-updated_at: "2026-12-14T21:54:58.476Z"
+updated_at: "2026-12-14T22:12:08.072Z"
 feature_id: A6
 priority: P1
 tags:
@@ -31,11 +31,11 @@ done_reason: "Verified inline: bun run spur-check (3300 pass, 0 fail, 54 pre-che
 
 ### Acceptance Criteria
 
-- [ ] AC1 — Canonical fx agent registration
-- [ ] AC2 — fx help, version, and ask prompt command construction
-- [ ] AC3 — fx session capability metadata
-- [ ] AC4 — fx authentication detection via status JSON probe
-- [ ] AC5 — Documentation, golden transcript, and test suite verification
+- [x] AC1 — Canonical fx agent registration
+- [x] AC2 — fx help, version, and ask prompt command construction
+- [x] AC3 — fx session capability metadata
+- [x] AC4 — fx authentication detection via status JSON probe
+- [x] AC5 — Documentation, golden transcript, and test suite verification
 
 ### Q&A
 
@@ -57,15 +57,42 @@ Chosen approach: add `fxShim` directly to `packages/ai-runner/src/agents/shims.t
 
 ### Solution
 
-<!-- Filled during implementation: file:line change map and concise rationale. -->
+- `packages/ai-runner/src/agents/shims.ts:266` registers the tier-1 Fx shim, builds help/version/status and one-shot prompt argv, and keeps explicit resume precedence and dash-leading prompts intact. `packages/ai-runner/src/agents/shims.ts:697` declares the session capabilities.
+- `packages/ai-runner/src/agents/auth-shims.ts:167` classifies Fx status JSON, including refreshable auth. A probe that terminates without an exit code yields unknown.
+- `packages/ai-runner/tests/agents/shims.test.ts:987` and `packages/ai-runner/tests/agents/auth-shims.test.ts:297` cover registry, command, capability, and probe behavior. `packages/ai-runner/README.md:518` and `packages/ai-decision/tests/output/agent-e2e-transcript.json:96` reflect the Fx registration.
 
 ### Testing
 
-<!-- Filled during verification: commands run, outcomes, coverage claim or N/A. -->
+**Pipeline verify results**
+
+- Verdict: PASS (from verdict artifact)
+
+| Requirement | Status | Evidence |
+|-------------|--------|----------|
+| R1 | MET | AgentName and AGENT_SHIMS register the canonical tier-1 Fx agent. The built SDK detects the installed binary. `packages/ai-runner/src/agents/shims.ts:19` and `packages/ai-runner/src/agents/shims.ts:584`. |
+| R2 | MET | Help, version, status and ask argv use Fx flags. Tests cover JSON/text, model, explicit resume, bare continue, sessionDir suppression, and a literal dash-leading prompt. `packages/ai-runner/src/agents/shims.ts:266-289` and `packages/ai-runner/tests/agents/shims.test.ts:1000-1034`. https://fx.sh/docs/using-fx/cli |
+| R3 | MET | Fx is registered in the capability table, tier priority and display order; fm remains last. `packages/ai-runner/src/agents/shims.ts:697-704`, `packages/ai-runner/src/agents/shims.ts:756-786`, and `packages/ai-runner/tests/agents/shims.test.ts:1036-1046`. |
+| R4 | MET | Fx status JSON distinguishes active or refreshable credentials, explicit negative auth, malformed output, and an interrupted probe. `packages/ai-runner/src/agents/auth-shims.ts:167-186` and `packages/ai-runner/tests/agents/auth-shims.test.ts:297-328`. |
+| R5 | MET | README, golden transcript and focused tests cover the Fx registration and command contract. Current repository gate and build pass. `packages/ai-runner/README.md:357`, `packages/ai-runner/README.md:518`, and `packages/ai-decision/tests/output/agent-e2e-transcript.json:96`. |
+
+| Acceptance Criteria | Status | Evidence Type | Evidence |
+|---------------------|--------|---------------|----------|
+| AC1 — Canonical fx agent registration | MET | test | Resolves the canonical tier-1 shim in both lists with fm last. `packages/ai-runner/tests/agents/shims.test.ts:987-998`. |
+| AC2 — fx help, version, and ask prompt command construction | MET | test | Covers help, version, JSON/text, model, resume and option terminator. Installed Fx help advertises the same flags. `packages/ai-runner/tests/agents/shims.test.ts:1000-1034` and `.spur/run/0136-verify-e2e.ts:10-20`. |
+| AC3 — fx session capability metadata | MET | test | All five flags and note checked; installed version confirmed by the built SDK. `packages/ai-runner/tests/agents/shims.test.ts:1036-1046` and `.spur/run/0136-verify-e2e.log:1`. |
+| AC4 — fx authentication detection via status JSON probe | MET | test | Active, refreshable, expired, absent, malformed and interrupted probe cases run. Real status JSON and DoctorRunner agree. `packages/ai-runner/tests/agents/auth-shims.test.ts:297-328` and `.spur/run/0136-verify-e2e.ts:22-34`. |
+| AC5 — Documentation, golden transcript, and test suite verification | MET | command | README and the golden transcript were checked directly and the full gate replayed the snapshot. `packages/ai-runner/README.md:43`, `packages/ai-runner/README.md:357`, and `packages/ai-decision/tests/providers/llm-agent.test.ts:300-314`. |
+- Coverage: N/A (verdict-based; verify pipeline does not measure code coverage)
 
 ### Review
 
-<!-- Filled during review: P1-P4 findings, residual risk, and final disposition. -->
+<!-- spur:record-review -->
+
+**SECU findings** (pipeline verify step — verdict: PASS)
+
+| Priority | Dimension | Location | Finding |
+|----------|-----------|----------|----------|
+| P4 | — | — | No findings (verify verdict PASS) |
 
 ### References
 

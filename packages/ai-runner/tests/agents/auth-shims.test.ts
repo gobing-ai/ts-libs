@@ -321,4 +321,9 @@ describe('isAuthenticated (tri-state)', () => {
         const badJsonRunner = makeRunner(() => ({ exitCode: 0, stdout: 'not-json' }));
         expect(await isAuthenticated('fx', ctx(badJsonRunner))).toBe('unknown');
     });
+
+    test('fx status terminated before producing an exit code is unknown', async () => {
+        const runner = makeRunner(() => ({ exitCode: null, signal: 'SIGTERM' }));
+        expect(await isAuthenticated('fx', ctx(runner))).toBe('unknown');
+    });
 });

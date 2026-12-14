@@ -1014,6 +1014,10 @@ describe('fx shim', () => {
             command: 'fx',
             args: ['ask', '--auto', '--resume', 'last', '--', 'hi'],
         });
+        expect(shim.getPromptCommand({ input: 'hi', sessionDir: '/tmp/ignored', continue: true })).toEqual({
+            command: 'fx',
+            args: ['ask', '--auto', '--', 'hi'],
+        });
         expect(
             shim.getPromptCommand({
                 input: 'hi',
