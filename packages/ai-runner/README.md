@@ -40,7 +40,7 @@ bun add @gobing-ai/ts-ai-runner
 | `isAgentName()` | Type guard for supported agent identifiers |
 | agent seam | `AiRunner`, `AgentDetector`, `DoctorRunner` and the `fm` shim; the decision surface itself lives in `@gobing-ai/ts-ai-decision` |
 
-Supported agent identifiers: `claude`, `codex`, `gemini` (deprecated), `pi`, `omp`, `opencode`, `antigravity-cli`, `openclaw`, `hermes`, `grok`, `deepseek`, `fm` (text-only). The `antigravity` id is a deprecated alias of `antigravity-cli`. See [Deprecation & Aliases](#deprecation--aliases).
+Supported agent identifiers: `claude`, `codex`, `gemini` (deprecated), `gemini-api`, `pi`, `omp`, `opencode`, `antigravity-cli`, `openclaw`, `hermes`, `grok`, `deepseek`, `fx`, `fm` (text-only). The `antigravity` id is a deprecated alias of `antigravity-cli`, and `gemini-api-cli` is an alias of `gemini-api`. See [Deprecation & Aliases](#deprecation--aliases).
 
 ## Architecture
 
@@ -349,10 +349,12 @@ const { args } = getAgentShim('omp').getPromptCommand({
 | agy | ✓ | ✗ (ignored) | `--conversation <id>` | ✗ | ✗ (unverified) |
 | grok | ✓ | ✗ (ignored) | `--resume <id>` | ✗ | ✓ (`--output-format json`) |
 | gemini | ✗ (`-r` = latest/index) | ✗ | degrade → fresh `-p` | ✗ | ✓ (`-o json`) |
+| gemini-api | ✓ (0.5.0) | ✗ (server-side interactions) | `--previous-interaction-id <id>` | ✗ | ✓ (`--stream=false --output-format json`) |
 | opencode | ✗ (CLI `-s <id>` unwired) | ✗ | degrade → fresh `run` | ✗ | ✓ (`--format json`) |
 | openclaw | ✗ (CLI `--session-id` unwired) | ✗ | degrade → fresh `agent` | ✗ | ✓ (CLI `--json`; unwired) |
 | hermes | ✗ (unverified) | ✗ | degrade → fresh `chat` | ✗ | ✗ (unverified) |
 | deepseek | ✓ (0.2.2-rc.1) | ✗ (ignored; the store is `$DSH_HOME`) | `--session-id <id>` | ✗ | ✓ (`--json`) |
+| fx | ✓ (0.0.20) | ✗ (ignored; stored in `fx_home`) | `--resume <id>` | ✗ (`fx ask` is one-shot) | ✓ (`--json`) |
 | fm | ✓ | ✓ | `--resume <file>` + `--save-transcript <file>` (file = `<sessionDir>/<sessionId>.json`) | ✗ (`fm chat` is interactive only) | ✗ (`--schema` needs a file; the `fm-local` provider surface) |
 
 **Claude session discovery:** claude has no session-dir flag and does not accept a caller-chosen
@@ -504,6 +506,7 @@ Agent-specific behavior:
 | `claude` | `claude` | 1 | `claude auth status` | `-p`, `--continue`, `--model`, `--output-format` |
 | `codex` | `codex` | 1 | `codex login status` | `exec <prompt>`, `exec resume --last`, `-m`, `--json` |
 | `gemini` *(deprecated)* | `gemini` | 1 | env-only | `-p`, `-r latest` (resume), `-m`, `-o` |
+| `gemini-api` | `gemini-api` | 1 | `GEMINI_API_KEY` / `GEMINI_ACCESS_TOKEN` or `gemini-api whoami -o json` | `agent run <input>`, `--no-interactive`, `--model`, `--previous-interaction-id`, `--stream=false --output-format json` / `--output-format pretty` |
 | `pi` | `pi` | 1 | `pi --list-models` | `--no-session`, `-p`, `-c` (resume), `--model`, `--mode` |
 | `omp` | `omp` | 1 | `omp --list-models` | `--no-session`, `-p`, `-c` (resume), `--model`, `--mode` |
 | `opencode` | `opencode` | 1 | `opencode providers` | `run`, `--auto` (headless `ask` auto-rejects otherwise), `-c`, `-m`, `--format json` |
@@ -512,6 +515,7 @@ Agent-specific behavior:
 | `hermes` | `hermes` | 1 | `hermes doctor` | `chat -q`, `--continue`, `-m` |
 | `grok` | `grok` | 1 | env/file (`XAI_API_KEY` or `~/.grok/auth.json`) | `-p`, `-c` (resume), `-m`, `--output-format plain\|json` (maps ai-runner `text` → `plain`) |
 | `deepseek` | `dsh` | 1 | env-only / `~/.dsh` (no status verb) | `--profile headless`, `--json`, `--session-id <id>`, `--permission-mode workspace-write`, `--approval-policy never`, `--` then the task (0.2.2-rc.1); `continue`/`sessionDir`/`model` degrade to a fresh one-shot |
+| `fx` | `fx` | 1 | `fx status --json` | `ask --auto`, `--json`, `--model`, `--resume <id\|last>`, `--` then the prompt |
 | `fm` | `fm` | 1 | `fm available --model system` | `respond --no-stream`, `-m`, transcript session flags; **text-only** (no file/shell tools — excluded from `TIER1_PRIORITY` auto-selection) |
 
 This is the right layer for UI previews, audit logging, and custom launchers.
@@ -541,6 +545,8 @@ resolveAgentName('cursor');          // → undefined
 | `hermes` | canonical | `hermes` | First-class; OpenClaw-compatible but distinct binary. |
 | `grok` | canonical | `grok` | Grok Build CLI; headless via `-p`; auth is env/file only (no status verb). |
 | `deepseek` | canonical | `deepseek` | DeepSeek `dsh` CLI; headless via `--profile headless`; auth is env/file only (no status verb). |
+| `gemini-api` | canonical | `gemini-api` | Google Gemini API CLI (`gemini-api`); distinct from deprecated `gemini` and `antigravity-cli`; `gemini-api-cli` aliases here. |
+| `fx` | canonical | `fx` | `fx` coding agent CLI (`fx ask --auto`, `fx status --json`). |
 
 `getAgentShim()` and `isAgentName()` are alias-aware: passing `'antigravity'` resolves to the `antigravity-cli` shim. `DoctorResult` and `DetectedAgent` surface `deprecated` + `replacedBy` when the resolved canonical id is marked deprecated.
 

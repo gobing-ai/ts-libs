@@ -89,6 +89,10 @@ function isNonEmpty(value: string | undefined): boolean {
  *
  * Auth sources, in priority order per agent:
  * - **gemini** — credential-like content in `~/.gemini/settings.json`.
+ * - **gemini-api** — non-empty `GEMINI_API_KEY` or `GEMINI_ACCESS_TOKEN` env,
+ *   else `gemini-api whoami -o json` credential sources (`api-key` / `access-token`).
+ * - **fx** — `fx status --json` (`auth` non-empty and not `none`/`unset`, and not
+ *   non-refreshable `auth_expired: true`).
  * - **codex** — `codex login status` CLI output, falling back to an
  *   `~/.codex/auth{.json,}` credential file.
  * - **grok** — non-empty `XAI_API_KEY` env, else non-empty `~/.grok/auth.json`;
@@ -105,6 +109,8 @@ export async function isAuthenticated(agent: AgentName, ctx: AuthContext): Promi
     const home = env.HOME || env.USERPROFILE || '';
 
     if (agent === 'gemini') return geminiSettingsContainCredentials(fs, home);
+    if (agent === 'gemini-api') return checkGeminiApiAuth(ctx.runner, env, timeout);
+    if (agent === 'fx') return checkFxAuth(ctx.runner, timeout);
     if (agent === 'codex') return checkCodexAuth(ctx.runner, fs, home, timeout);
     if (agent === 'grok') return checkGrokAuth(fs, home, env);
 
@@ -115,6 +121,67 @@ export async function isAuthenticated(agent: AgentName, ctx: AuthContext): Promi
     }
 
     return probeAuthOutput(ctx.runner, agent, timeout);
+}
+
+/**
+ * `gemini-api whoami -o json` reports credential sources without validating credentials.
+ * Env vars (`GEMINI_API_KEY`, `GEMINI_ACCESS_TOKEN`) take precedence per the CLI docs.
+ */
+async function checkGeminiApiAuth(
+    runner: AiRunner,
+    env: Record<string, string | undefined>,
+    timeout: number,
+): Promise<AuthState> {
+    if (isNonEmpty(env.GEMINI_API_KEY) || isNonEmpty(env.GEMINI_ACCESS_TOKEN)) return 'authenticated';
+    try {
+        const command = runner.runAuthCommand('gemini-api', { timeout });
+        if (command === null) return 'unknown';
+        const result = await command;
+        if (result.exitCode === 3) return 'unauthenticated';
+        if (result.exitCode !== 0) return 'unknown';
+        const parsed: unknown = JSON.parse(result.stdout);
+        if (typeof parsed !== 'object' || parsed === null) return 'unknown';
+        const creds = (parsed as Record<string, unknown>).credentials;
+        if (typeof creds !== 'object' || creds === null) return 'unknown';
+        const record = creds as Record<string, unknown>;
+        const sources = [record['api-key'], record['access-token']].map((entry) =>
+            typeof entry === 'object' && entry !== null ? (entry as Record<string, unknown>).source : undefined,
+        );
+        if (
+            sources.some(
+                (source) => source === 'flag' || source === 'env' || source === 'keyring' || source === 'config',
+            )
+        ) {
+            return 'authenticated';
+        }
+        if (sources.every((source) => source === 'unset')) return 'unauthenticated';
+        return 'unknown';
+    } catch {
+        return 'unknown';
+    }
+}
+
+/**
+ * `fx status --json` emits `{ kind: "status", auth: "fx login" | ..., auth_expired?: boolean, auth_refreshable?: boolean }`.
+ */
+async function checkFxAuth(runner: AiRunner, timeout: number): Promise<AuthState> {
+    const command = runner.runAuthCommand('fx', { timeout });
+    if (command === null) return 'unknown';
+    try {
+        const result = await command;
+        if (result.exitCode !== 0) return 'unauthenticated';
+        const parsed: unknown = JSON.parse(result.stdout);
+        if (typeof parsed !== 'object' || parsed === null) return 'unknown';
+        const record = parsed as Record<string, unknown>;
+        const auth = record.auth;
+        if (typeof auth !== 'string' || auth.trim().length === 0) return 'unauthenticated';
+        const normalized = auth.trim().toLowerCase();
+        if (normalized === 'none' || normalized === 'unset') return 'unauthenticated';
+        if (record.auth_expired === true && record.auth_refreshable !== true) return 'unauthenticated';
+        return 'authenticated';
+    } catch {
+        return 'unknown';
+    }
 }
 
 async function checkCodexAuth(runner: AiRunner, fs: FileSystem, home: string, timeout: number): Promise<AuthState> {

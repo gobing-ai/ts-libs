@@ -7,6 +7,7 @@ export type AgentName =
     | 'claude'
     | 'codex'
     | 'gemini'
+    | 'gemini-api'
     | 'pi'
     | 'opencode'
     | 'antigravity-cli'
@@ -15,6 +16,7 @@ export type AgentName =
     | 'omp'
     | 'grok'
     | 'deepseek'
+    | 'fx'
     | 'fm';
 
 /** Output mode for prompt invocations. */
@@ -219,6 +221,71 @@ const geminiShim: AgentShim = {
         return { command: 'gemini', args };
     },
     getAuthCommand: () => null,
+};
+
+/**
+ * Google Gemini API CLI (`gemini-api`, https://aistudio.google.com/docs/cli) —
+ * tier-1 stateless Gemini API & managed-agent CLI, distinct from the deprecated
+ * `@google/gemini-cli` (`gemini`) and `antigravity-cli` (`agy`).
+ */
+const geminiApiShim: AgentShim = {
+    name: 'gemini-api',
+    command: 'gemini-api',
+    tier: 1,
+    aliases: ['gemini-api-cli'],
+    getHelpCommand: () => ({ command: 'gemini-api', args: ['--help'] }),
+    getVersionCommand: () => ({ command: 'gemini-api', args: ['--version'] }),
+    getPromptCommand: (options) => {
+        const args = ['agent', 'run', '--no-interactive'];
+        // `agent run` streams plain reply text by default; `-o json` alone emits
+        // NDJSON SSE events, so json mode pairs `--stream=false` with `--output-format json`
+        // for one complete `{id, status, steps, usage}` object.
+        if (options.mode === 'json') {
+            args.push('--stream=false', '--output-format', 'json');
+        } else {
+            args.push('--output-format', 'pretty');
+        }
+        // ADR-047 R5: explicit sessionId resumes that server-side interaction;
+        // sessionDir and continue have no equivalent flag and degrade to fresh.
+        if (options.sessionId !== undefined) {
+            args.push('--previous-interaction-id', options.sessionId);
+        }
+        if (options.model !== undefined) {
+            args.push('--model', options.model);
+        }
+        return { command: 'gemini-api', args: [...args, '--', options.input ?? ''] };
+    },
+    getAuthCommand: () => ({ command: 'gemini-api', args: ['whoami', '-o', 'json'] }),
+};
+
+/**
+ * `fx` coding agent CLI (`fx`, https://fx.sh/docs/using-fx/cli) — tier-1.
+ * Non-interactive one-shot via `fx ask --auto`; `--json` for structured output;
+ * `--resume <id|last>` for session continuation; `fx status --json` for auth/status.
+ */
+const fxShim: AgentShim = {
+    name: 'fx',
+    command: 'fx',
+    tier: 1,
+    getHelpCommand: () => ({ command: 'fx', args: ['--help'] }),
+    getVersionCommand: () => ({ command: 'fx', args: ['--version'] }),
+    getPromptCommand: (options) => {
+        const args = ['ask', '--auto'];
+        if ((options.mode ?? 'text') === 'json') args.push('--json');
+        if (options.model !== undefined) args.push('--model', options.model);
+        // ADR-047 R5: explicit sessionId resumes that session; sessionDir has no
+        // fx flag (ignored) and suppresses bare continue.
+        const hasSession = options.sessionId !== undefined || options.sessionDir !== undefined;
+        if (hasSession) {
+            if (options.sessionId !== undefined) args.push('--resume', options.sessionId);
+        } else if (options.continue === true) {
+            args.push('--resume', 'last');
+        }
+        // `--` pins the prompt as positional so dash-leading inputs are never reparsed as flags.
+        args.push('--', options.input ?? '');
+        return { command: 'fx', args };
+    },
+    getAuthCommand: () => ({ command: 'fx', args: ['status', '--json'] }),
 };
 
 const piShim: AgentShim = {
@@ -505,6 +572,7 @@ export const AGENT_SHIMS: Readonly<Record<AgentName, AgentShim>> = {
     claude: claudeShim,
     codex: codexShim,
     gemini: geminiShim,
+    'gemini-api': geminiApiShim,
     pi: piShim,
     opencode: opencodeShim,
     'antigravity-cli': antigravityCliShim,
@@ -513,6 +581,7 @@ export const AGENT_SHIMS: Readonly<Record<AgentName, AgentShim>> = {
     omp: ompShim,
     grok: grokShim,
     deepseek: dshShim,
+    fx: fxShim,
     fm: fmShim,
 };
 
@@ -617,6 +686,22 @@ const AGENT_SESSION_CAPABILITY: Readonly<Record<AgentName, AgentSessionCapabilit
         verifiedAgainst: '0.46.0',
         note: '`-r/--resume` accepts `latest` or a `--list-sessions` index, not a session id; no session-dir flag; no stdin input mode',
     },
+    'gemini-api': {
+        supportsResumeById: true,
+        supportsSessionDir: false,
+        supportsPersistentStdin: false,
+        supportsStructuredOutput: true,
+        verifiedAgainst: '0.5.0',
+        note: 'no local session-dir flag (interactions are stored server-side via --previous-interaction-id); no persistent stdin turn protocol (`agent run` is one turn per invocation, piped stdin is JSON --body)',
+    },
+    fx: {
+        supportsResumeById: true,
+        supportsSessionDir: false,
+        supportsPersistentStdin: false,
+        supportsStructuredOutput: true,
+        verifiedAgainst: '0.0.20',
+        note: 'no session-dir flag — sessionDir is ignored (sessions live under fx_home); `fx ask` is one-shot without a persistent-stdin turn protocol (`fx acp` is separate)',
+    },
     opencode: {
         supportsResumeById: false,
         supportsSessionDir: false,
@@ -678,6 +763,8 @@ export const TIER1_PRIORITY: readonly AgentName[] = [
     'opencode',
     'grok',
     'deepseek',
+    'gemini-api',
+    'fx',
 ];
 
 /** Display order for doctor and list commands. */
@@ -685,6 +772,7 @@ export const DISPLAY_ORDER: readonly AgentName[] = [
     'claude',
     'codex',
     'gemini',
+    'gemini-api',
     'pi',
     'omp',
     'opencode',
@@ -693,6 +781,7 @@ export const DISPLAY_ORDER: readonly AgentName[] = [
     'hermes',
     'grok',
     'deepseek',
+    'fx',
     'fm',
 ];
 

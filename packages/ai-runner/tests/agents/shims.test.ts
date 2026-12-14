@@ -918,3 +918,125 @@ describe('fm shim (task 0083)', () => {
         expect(shim.getPromptCommand({ input: 'q', sessionId: 'abc.123-4_x' }).args).toContain('abc.123-4_x.json');
     });
 });
+
+describe('gemini-api shim', () => {
+    test('registers as canonical tier-1 agent with gemini-api-cli alias', () => {
+        expect(resolveAgentName('gemini-api')).toBe('gemini-api');
+        expect(resolveAgentName('gemini-api-cli')).toBe('gemini-api');
+        expect(TIER1_PRIORITY).toContain('gemini-api');
+        expect(DISPLAY_ORDER).toContain('gemini-api');
+        expect(DISPLAY_ORDER.at(-1)).toBe('fm');
+
+        const shim = getAgentShim('gemini-api');
+        expect(shim.command).toBe('gemini-api');
+        expect(shim.tier).toBe(1);
+        expect(shim.textOnly).toBeUndefined();
+    });
+
+    test('builds help, version, and auth commands', () => {
+        const shim = getAgentShim('gemini-api');
+        expect(shim.getHelpCommand()).toEqual({ command: 'gemini-api', args: ['--help'] });
+        expect(shim.getVersionCommand()).toEqual({ command: 'gemini-api', args: ['--version'] });
+        expect(shim.getAuthCommand()).toEqual({ command: 'gemini-api', args: ['whoami', '-o', 'json'] });
+    });
+
+    test('builds prompt command for text and json modes with model and sessionId', () => {
+        const shim = getAgentShim('gemini-api');
+        expect(shim.getPromptCommand({ input: 'hello' })).toEqual({
+            command: 'gemini-api',
+            args: ['agent', 'run', '--no-interactive', '--output-format', 'pretty', '--', 'hello'],
+        });
+        expect(
+            shim.getPromptCommand({
+                input: '--help',
+                mode: 'json',
+                model: 'gemini-4-hydrogen',
+                sessionId: 'v1_abc',
+            }),
+        ).toEqual({
+            command: 'gemini-api',
+            args: [
+                'agent',
+                'run',
+                '--no-interactive',
+                '--stream=false',
+                '--output-format',
+                'json',
+                '--previous-interaction-id',
+                'v1_abc',
+                '--model',
+                'gemini-4-hydrogen',
+                '--',
+                '--help',
+            ],
+        });
+    });
+
+    test('capability row reflects verified gemini-api 0.5.0 surface', () => {
+        expect(getAgentSessionCapability('gemini-api')).toEqual({
+            supportsResumeById: true,
+            supportsSessionDir: false,
+            supportsPersistentStdin: false,
+            supportsStructuredOutput: true,
+            verifiedAgainst: '0.5.0',
+            note: expect.stringContaining('--previous-interaction-id'),
+        });
+    });
+});
+
+describe('fx shim', () => {
+    test('registers as canonical tier-1 agent before fm in DISPLAY_ORDER', () => {
+        expect(resolveAgentName('fx')).toBe('fx');
+        expect(TIER1_PRIORITY).toContain('fx');
+        expect(DISPLAY_ORDER).toContain('fx');
+        expect(DISPLAY_ORDER.at(-1)).toBe('fm');
+
+        const shim = getAgentShim('fx');
+        expect(shim.command).toBe('fx');
+        expect(shim.tier).toBe(1);
+        expect(shim.textOnly).toBeUndefined();
+    });
+
+    test('builds help, version, and auth commands', () => {
+        const shim = getAgentShim('fx');
+        expect(shim.getHelpCommand()).toEqual({ command: 'fx', args: ['--help'] });
+        expect(shim.getVersionCommand()).toEqual({ command: 'fx', args: ['--version'] });
+        expect(shim.getAuthCommand()).toEqual({ command: 'fx', args: ['status', '--json'] });
+    });
+
+    test('builds prompt command for text, json, model, sessionId, continue, and dash-leading input', () => {
+        const shim = getAgentShim('fx');
+        expect(shim.getPromptCommand({ input: '--help' })).toEqual({
+            command: 'fx',
+            args: ['ask', '--auto', '--', '--help'],
+        });
+        expect(shim.getPromptCommand({ input: 'hi', continue: true })).toEqual({
+            command: 'fx',
+            args: ['ask', '--auto', '--resume', 'last', '--', 'hi'],
+        });
+        expect(
+            shim.getPromptCommand({
+                input: 'hi',
+                mode: 'json',
+                model: 'openai/gpt-5.2',
+                sessionId: 'sess-1',
+                sessionDir: '/tmp/ignored',
+                continue: true,
+            }),
+        ).toEqual({
+            command: 'fx',
+            args: ['ask', '--auto', '--json', '--model', 'openai/gpt-5.2', '--resume', 'sess-1', '--', 'hi'],
+        });
+    });
+
+    test('capability row reflects verified fx 0.0.20 surface', () => {
+        expect(getAgentSessionCapability('fx')).toEqual({
+            supportsResumeById: true,
+            supportsSessionDir: false,
+            supportsPersistentStdin: false,
+            supportsStructuredOutput: true,
+            verifiedAgainst: '0.0.20',
+            note: expect.stringContaining('sessionDir'),
+        });
+    });
+});

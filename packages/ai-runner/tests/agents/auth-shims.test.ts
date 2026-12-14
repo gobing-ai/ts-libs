@@ -241,4 +241,84 @@ describe('isAuthenticated (tri-state)', () => {
         const state = await isAuthenticated('fm', ctx(runner));
         expect(state).toBe<AuthState>('unauthenticated');
     });
+
+    test('gemini-api with GEMINI_API_KEY or GEMINI_ACCESS_TOKEN in env is authenticated', async () => {
+        const runner = makeRunner(() => ({ stdout: 'unused' }));
+        expect(await isAuthenticated('gemini-api', ctx(runner, { env: { GEMINI_API_KEY: 'AIzaTest' } }))).toBe(
+            'authenticated',
+        );
+        expect(await isAuthenticated('gemini-api', ctx(runner, { env: { GEMINI_ACCESS_TOKEN: 'tok' } }))).toBe(
+            'authenticated',
+        );
+    });
+
+    test('gemini-api with a keyring credential source is authenticated', async () => {
+        const runner = makeRunner(() => ({
+            stdout: JSON.stringify({
+                credentials: {
+                    'access-token': { source: 'unset', value: '(not set)' },
+                    'api-key': { source: 'keyring', value: 'AI******GE' },
+                },
+            }),
+        }));
+        expect(await isAuthenticated('gemini-api', ctx(runner, { env: {} }))).toBe('authenticated');
+    });
+
+    test('gemini-api with whoami -o json reporting all sources unset is unauthenticated', async () => {
+        const runner = makeRunner(() => ({
+            stdout: JSON.stringify({
+                credentials: {
+                    'access-token': { source: 'unset', value: '(not set)' },
+                    'api-key': { source: 'unset', value: '(not set)' },
+                },
+            }),
+        }));
+        expect(await isAuthenticated('gemini-api', ctx(runner, { env: {} }))).toBe('unauthenticated');
+    });
+
+    test('gemini-api distinguishes an explicit auth error from inconclusive probes', async () => {
+        const failRunner = makeRunner(() => ({ exitCode: 3, stdout: '' }));
+        expect(await isAuthenticated('gemini-api', ctx(failRunner, { env: {} }))).toBe('unauthenticated');
+
+        const badJsonRunner = makeRunner(() => ({ exitCode: 0, stdout: 'not-json' }));
+        expect(await isAuthenticated('gemini-api', ctx(badJsonRunner, { env: {} }))).toBe('unknown');
+
+        const runtimeFailure = makeRunner(() => ({ exitCode: 1 }));
+        expect(await isAuthenticated('gemini-api', ctx(runtimeFailure, { env: {} }))).toBe('unknown');
+
+        const unknownSource = makeRunner(() => ({
+            stdout: JSON.stringify({
+                credentials: { 'api-key': { source: 'unsupported' }, 'access-token': { source: 'unset' } },
+            }),
+        }));
+        expect(await isAuthenticated('gemini-api', ctx(unknownSource, { env: {} }))).toBe('unknown');
+    });
+
+    test('fx with active or refreshable status --json auth is authenticated', async () => {
+        const activeRunner = makeRunner(() => ({
+            stdout: JSON.stringify({ kind: 'status', auth: 'fx login', auth_expired: false }),
+        }));
+        expect(await isAuthenticated('fx', ctx(activeRunner))).toBe('authenticated');
+
+        const refreshableRunner = makeRunner(() => ({
+            stdout: JSON.stringify({ kind: 'status', auth: 'fx login', auth_expired: true, auth_refreshable: true }),
+        }));
+        expect(await isAuthenticated('fx', ctx(refreshableRunner))).toBe('authenticated');
+    });
+
+    test('fx with missing/none/non-refreshable-expired auth or non-zero exit is unauthenticated; malformed json is unknown', async () => {
+        const noneRunner = makeRunner(() => ({ stdout: JSON.stringify({ kind: 'status', auth: 'none' }) }));
+        expect(await isAuthenticated('fx', ctx(noneRunner))).toBe('unauthenticated');
+
+        const expiredRunner = makeRunner(() => ({
+            stdout: JSON.stringify({ kind: 'status', auth: 'fx login', auth_expired: true, auth_refreshable: false }),
+        }));
+        expect(await isAuthenticated('fx', ctx(expiredRunner))).toBe('unauthenticated');
+
+        const failRunner = makeRunner(() => ({ exitCode: 1, stdout: '' }));
+        expect(await isAuthenticated('fx', ctx(failRunner))).toBe('unauthenticated');
+
+        const badJsonRunner = makeRunner(() => ({ exitCode: 0, stdout: 'not-json' }));
+        expect(await isAuthenticated('fx', ctx(badJsonRunner))).toBe('unknown');
+    });
 });

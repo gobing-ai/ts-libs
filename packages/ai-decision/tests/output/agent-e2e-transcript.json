@@ -93,7 +93,7 @@
       "durationMs": 0,
       "error": {
         "name": "DecisionConfigError",
-        "message": "no coding agent available for llm-agent; install one of: pi, omp, codex, antigravity-cli, claude, hermes, opencode, grok, deepseek"
+        "message": "no coding agent available for llm-agent; install one of: pi, omp, codex, antigravity-cli, claude, hermes, opencode, grok, deepseek, gemini-api, fx"
       },
       "type": "choice",
       "value": "account"
