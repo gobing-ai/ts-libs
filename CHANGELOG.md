@@ -8,15 +8,12 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
-### Fixed
-
-- fix(ts-utils, ts-runtime): `isPlainObject` now accepts only plain objects (`Object.prototype` or a null prototype), so `Date`, `Map`, `Set`, `RegExp`, `URL` and class instances are no longer walked as empty objects — `deepMerge` replaces them wholesale, `flattenKeys` JSON-stringifies them, and `interpolateTree` and `deepFreeze` leave them unchanged; ts-runtime drops its duplicate helper and imports the ts-utils one.
-  <!-- src: packages/utils/src/object.ts:2, packages/utils/src/object.ts:24, packages/runtime/src/config.ts:119 · confidence: HIGH -->
-
 ## [0.9.4] - 2026-12-14
 
 ### Fixed
 
+- fix(ts-utils, ts-runtime): `isPlainObject` now accepts only plain objects (`Object.prototype` or a null prototype), so `Date`, `Map`, `Set`, `RegExp`, `URL` and class instances are no longer walked as empty objects — `deepMerge` replaces them wholesale, `flattenKeys` JSON-stringifies them, and `interpolateTree` and `deepFreeze` leave them unchanged; ts-runtime drops its duplicate helper and imports the ts-utils one.
+  <!-- src: packages/utils/src/object.ts:2, packages/utils/src/object.ts:24, packages/runtime/src/config.ts:119 · confidence: HIGH -->
 - fix(llm-jsonl-importer): tool-call rows record `started_at` from the issuing message's timestamp for `claude`, `pi`, `omp`, `codex`, `agy` and `deepseek` (grok and gemini keep their existing bounds), and the duration attach writes `started_at = COALESCE(?, started_at)` so a wall-time result keeps that start and never NULLs it — `completed_at` stays NULL there, keeping native wall-time and fallback rows distinguishable.
   <!-- src: packages/llm-jsonl-importer/src/mappers.ts:1307, packages/llm-jsonl-importer/src/jsonl-importer-dao.ts:530 · confidence: HIGH -->
 
@@ -76,9 +73,9 @@ versioned in **lockstep** — a single version number covers every package in th
   600s job deadline fired.
   <!-- src: packages/llm-jsonl-importer/src/importer.ts:691, packages/llm-jsonl-importer/src/importer.ts:695 · confidence: HIGH -->
 - fix(llm-jsonl-importer): the per-line checkpoint upsert keeps a stored `(source_size,
-  source_mtime_ms)` instead of overwriting it with `NULL`, so an interrupted line-only write cannot
-  degrade a row that already had an identity; the post-loop stamp rewrites it whenever the file
-  changed.
+source_mtime_ms)` instead of overwriting it with `NULL`, so an interrupted line-only write cannot
+degrade a row that already had an identity; the post-loop stamp rewrites it whenever the file
+changed.
   <!-- src: packages/llm-jsonl-importer/src/jsonl-importer-dao.ts:505 · confidence: HIGH -->
 - fix(llm-jsonl-importer): the post-read checkpoint stamps the `(size, mtimeMs)` observed before the
   file was read, not after. A line a live producer appended between the loop reaching EOF and the
@@ -141,23 +138,23 @@ The decision plane consolidated into `@gobing-ai/ts-ai-decision` (ADR-043/ADR-04
 `@gobing-ai/ts-decision-gemini` and `@gobing-ai/ts-decision-openai` are retired from the workspace
 (their `0.8.9` releases stay on npm until the O6 deprecation). The workspace goes from 15 to 10 packages.
 
-| Old import / call | New import / call |
-|---|---|
-| `DecisionMaker`, `createDecisionMaker`, `q`, types, errors, validators, `createSampledDriver` from `@gobing-ai/ts-ai-runner` | same names from `@gobing-ai/ts-ai-decision` |
-| `DecisionDriver` | `DecisionProvider` (`DecisionDriver` stays as a deprecated type alias) |
-| `createDecisionMaker({ backend: 'typesafe', apiKey })` / `createDecisionMaker()` | `createDecisionMaker({ provider: createTypesafeProvider({ apiKey }) })` — no selector and no implicit default; neither `provider` nor the deprecated `driver` throws `DecisionConfigError` naming `provider` |
-| `createTypesafeDriver` / `TypesafeDriverConfig` | `createTypesafeProvider` / `TypesafeProviderOptions` (`createTypesafeDriver` and `TypesafeDriverOptions` stay as deprecated aliases) |
-| `createAgentDriver` from `@gobing-ai/ts-ai-decision` | `createAgentProvider` (deprecated alias kept) |
-| `createFmDriver`, `FmDecisionDriver`, `FmDriverOptions` from `@gobing-ai/ts-decision-fm` | `createFmProvider`, `FmDecisionProvider`, `FmProviderOptions` from `@gobing-ai/ts-ai-decision` (old names stay as deprecated aliases) |
-| `buildFmSchema` / `FM_INSTRUCTIONS` / `FmSchema` | `buildEnumSchema` / `DECISION_INSTRUCTIONS` / `EnumSchema` (aliases dropped) |
-| `createLayaDriver` from `@gobing-ai/ts-laya-mlx` | `createLayaProvider({ agent })` — a caller-loaded laya-ts agent; no `model` option (the checkpoint fixes it), no MLX bridge |
-| `createClefDriver` from `@gobing-ai/ts-decision-clef` | `createClefProvider` from `@gobing-ai/ts-ai-decision`; `ClefModel` now includes `clef-omni` (`@cf/cloudflare/clef-omni`) |
-| `createGeminiDecisionDriver` from `@gobing-ai/ts-decision-gemini` | `createGeminiProvider`; provider name `gemini-decision` → `gemini` |
-| `createOpenAIDecisionDriver` from `@gobing-ai/ts-decision-openai` | `createOpenAIProvider`; provider name `openai-luna` → `openai` |
-| `new DecisionMakerRegistry({ builtins: { makerOptions, driverOptions } })` | `new DecisionMakerRegistry({ builtins: { providerOptions, env } })` — one typed options bag per built-in plus an injectable env |
-| a missing credential reports `DecisionAuthError` | `DecisionConfigError` with the missing env variable, still `reason: 'no-backend'` |
-| a refused connection reports `reason: 'error'` | `DecisionConnectionError` → `reason: 'no-backend'` |
-| `resolveApiKey`, `resolveTypesafeDriver`, `resolveLayaDriver`, `resolveFmDriver`, `resolveBundledLayaDriver`, `DecisionBackend` | removed |
+| Old import / call                                                                                                               | New import / call                                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DecisionMaker`, `createDecisionMaker`, `q`, types, errors, validators, `createSampledDriver` from `@gobing-ai/ts-ai-runner`    | same names from `@gobing-ai/ts-ai-decision`                                                                                                                                                                  |
+| `DecisionDriver`                                                                                                                | `DecisionProvider` (`DecisionDriver` stays as a deprecated type alias)                                                                                                                                       |
+| `createDecisionMaker({ backend: 'typesafe', apiKey })` / `createDecisionMaker()`                                                | `createDecisionMaker({ provider: createTypesafeProvider({ apiKey }) })` — no selector and no implicit default; neither `provider` nor the deprecated `driver` throws `DecisionConfigError` naming `provider` |
+| `createTypesafeDriver` / `TypesafeDriverConfig`                                                                                 | `createTypesafeProvider` / `TypesafeProviderOptions` (`createTypesafeDriver` and `TypesafeDriverOptions` stay as deprecated aliases)                                                                         |
+| `createAgentDriver` from `@gobing-ai/ts-ai-decision`                                                                            | `createAgentProvider` (deprecated alias kept)                                                                                                                                                                |
+| `createFmDriver`, `FmDecisionDriver`, `FmDriverOptions` from `@gobing-ai/ts-decision-fm`                                        | `createFmProvider`, `FmDecisionProvider`, `FmProviderOptions` from `@gobing-ai/ts-ai-decision` (old names stay as deprecated aliases)                                                                        |
+| `buildFmSchema` / `FM_INSTRUCTIONS` / `FmSchema`                                                                                | `buildEnumSchema` / `DECISION_INSTRUCTIONS` / `EnumSchema` (aliases dropped)                                                                                                                                 |
+| `createLayaDriver` from `@gobing-ai/ts-laya-mlx`                                                                                | `createLayaProvider({ agent })` — a caller-loaded laya-ts agent; no `model` option (the checkpoint fixes it), no MLX bridge                                                                                  |
+| `createClefDriver` from `@gobing-ai/ts-decision-clef`                                                                           | `createClefProvider` from `@gobing-ai/ts-ai-decision`; `ClefModel` now includes `clef-omni` (`@cf/cloudflare/clef-omni`)                                                                                     |
+| `createGeminiDecisionDriver` from `@gobing-ai/ts-decision-gemini`                                                               | `createGeminiProvider`; provider name `gemini-decision` → `gemini`                                                                                                                                           |
+| `createOpenAIDecisionDriver` from `@gobing-ai/ts-decision-openai`                                                               | `createOpenAIProvider`; provider name `openai-luna` → `openai`                                                                                                                                               |
+| `new DecisionMakerRegistry({ builtins: { makerOptions, driverOptions } })`                                                      | `new DecisionMakerRegistry({ builtins: { providerOptions, env } })` — one typed options bag per built-in plus an injectable env                                                                              |
+| a missing credential reports `DecisionAuthError`                                                                                | `DecisionConfigError` with the missing env variable, still `reason: 'no-backend'`                                                                                                                            |
+| a refused connection reports `reason: 'error'`                                                                                  | `DecisionConnectionError` → `reason: 'no-backend'`                                                                                                                                                           |
+| `resolveApiKey`, `resolveTypesafeDriver`, `resolveLayaDriver`, `resolveFmDriver`, `resolveBundledLayaDriver`, `DecisionBackend` | removed                                                                                                                                                                                                      |
 
 ### Added
 
@@ -252,11 +249,11 @@ The decision plane consolidated into `@gobing-ai/ts-ai-decision` (ADR-043/ADR-04
   bytes as a fresh stream, inside the SDK's attempt so its timeout and abort still apply.
   <!-- src: packages/ai-decision/src/typesafe-driver.ts:121 (streamBackedFetch), :72 (fetch seam wraps config.fetch ?? fetch); packages/ai-decision/tests/typesafe-driver.test.ts:352 (buffered-body regression, success + 401) · confidence: HIGH -->
 - fix(decision-fm) (51b112a6): `ModelManagerError error 1008` is now a config error, not a backend
-  error. modelmanagerd refuses the caller outright (observed ~60–150 ms, no inference) when fm runs
-  inside a restricted context such as a coding agent's Seatbelt sandbox, while `fm available --model
+error. modelmanagerd refuses the caller outright (observed ~60–150 ms, no inference) when fm runs
+inside a restricted context such as a coding agent's Seatbelt sandbox, while `fm available --model
 system` still exits 0; both `count-tokens` and `respond` now raise `DecisionConfigError` naming the
-  likely cause, so the hub reports `no-backend` and a maker chain advances instead of failing on a
-  generic backend error.
+likely cause, so the hub reports `no-backend` and a maker chain advances instead of failing on a
+generic backend error.
   <!-- src: packages/decision-fm/src/fm-process.ts:146 (MODEL_SERVICE_DENIED_MARKER), :148 (throwIfModelServiceDenied), :120 (count-tokens site), :181 (respond site); packages/decision-fm/tests/fm-process.test.ts:151 · confidence: HIGH -->
 
 ## [0.8.0] - 2026-11-17
@@ -391,16 +388,16 @@ system` still exits 0; both `count-tokens` and `respond` now raise `DecisionConf
 
 - feat(ai-runner) (task 1284): correlated warm-turn session facade — `AiRunner.openTurnSession(agent,
 {policy, driver?, binary?, handshakeTimeoutMs?})` opens one long-lived agent session that admits a
-  single correlated turn at a time. Typed refusals (`unsupported-agent`, `unqualified-version`,
-  `spawn-failed`, `handshake-failed`) are returned values, never throws. A turn separates acceptance
-  (`TurnHandle.accepted`) from completion (`TurnHandle.outcome`); outcomes settle exactly once as
-  `success | failure | interrupted | not-started | outcome-unknown | contract-violation` — process
-  death before acceptance is `not-started`, after acceptance `outcome-unknown`. `cancel(reason,
+single correlated turn at a time. Typed refusals (`unsupported-agent`, `unqualified-version`,
+`spawn-failed`, `handshake-failed`) are returned values, never throws. A turn separates acceptance
+(`TurnHandle.accepted`) from completion (`TurnHandle.outcome`); outcomes settle exactly once as
+`success | failure | interrupted | not-started | outcome-unknown | contract-violation` — process
+death before acceptance is `not-started`, after acceptance `outcome-unknown`. `cancel(reason,
 {graceMs})` resolves deterministically within `TURN_CANCEL_GRACE_MS` (5s) when the agent ignores
-  it. `turnSessionPolicyDigest` hashes canonical-JSON policy for consumer-side reuse checks. 0.x
-  ships the contract only: `TURN_SESSION_DRIVERS` is intentionally empty — real claude/pi/codex
-  drivers land with recorded qualification evidence. A real-process scripted fake driver is
-  exported from the new `@gobing-ai/ts-ai-runner/testing` subpath for consumer tests.
+it. `turnSessionPolicyDigest` hashes canonical-JSON policy for consumer-side reuse checks. 0.x
+ships the contract only: `TURN_SESSION_DRIVERS` is intentionally empty — real claude/pi/codex
+drivers land with recorded qualification evidence. A real-process scripted fake driver is
+exported from the new `@gobing-ai/ts-ai-runner/testing` subpath for consumer tests.
   <!-- src: packages/ai-runner/src/turn-session.ts (TurnSessionDriver, openTurnSessionWithDriver); packages/ai-runner/src/ai-runner.ts (openTurnSession); docs/design/fleet-task-turn-execution.md §4–5, ADR-145 · confidence: HIGH -->
 
 ## [0.5.33] - 2026-10-21
