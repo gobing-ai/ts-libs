@@ -1,12 +1,14 @@
-/** Narrow to a non-array object literal. Excludes arrays and `null`, unlike a bare `typeof === object`. */
+/** Narrow to a plain object literal or `Object.create(null)` object — rejects arrays, `null`, and non-plain instances such as `Date`/`Map`/`Set`/`URL`. */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
+    if (typeof value !== 'object' || value === null) return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
 }
 
 /**
  * Recursively merge `source` into `target`, returning a new object. Nested plain objects merge;
- * arrays and scalars from `source` replace the target wholesale (a source array overrides, never
- * extends). Inputs are not mutated.
+ * arrays, scalars and non-plain values (e.g. `Date`, `Map`) from `source` replace the target
+ * wholesale (a source array overrides, never extends). Inputs are not mutated.
  *
  * A `__proto__` key in `source` is skipped: plain assignment would invoke the inherited
  * `__proto__` setter and hand the returned object an attacker-controlled prototype, so

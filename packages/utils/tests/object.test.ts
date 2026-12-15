@@ -11,6 +11,17 @@ describe('isPlainObject', () => {
         expect(isPlainObject('x')).toBe(false);
         expect(isPlainObject(42)).toBe(false);
     });
+
+    test('accepts null-prototype objects and rejects non-plain instances', () => {
+        expect(isPlainObject(Object.create(null))).toBe(true);
+        expect(isPlainObject(new Date())).toBe(false);
+        expect(isPlainObject(new Map())).toBe(false);
+        expect(isPlainObject(new Set())).toBe(false);
+        expect(isPlainObject(/x/)).toBe(false);
+        expect(isPlainObject(new URL('https://a.b'))).toBe(false);
+        class Widget {}
+        expect(isPlainObject(new Widget())).toBe(false);
+    });
 });
 
 describe('deepMerge', () => {
@@ -23,6 +34,16 @@ describe('deepMerge', () => {
     test('replaces arrays wholesale rather than concatenating', () => {
         // The replace-not-extend rule: an override list is authored complete.
         expect(deepMerge({ tags: ['a', 'b'] }, { tags: ['c'] })).toEqual({ tags: ['c'] });
+    });
+
+    test('replaces non-plain values from source wholesale instead of flattening them to {}', () => {
+        const merged = deepMerge(
+            { start: new Date(0), tags: new Set(['a']) },
+            { start: new Date(5), tags: new Set(['b']) },
+        );
+        expect(merged.start).toBeInstanceOf(Date);
+        expect((merged.start as Date).getTime()).toBe(5);
+        expect(merged.tags).toEqual(new Set(['b']));
     });
 
     test('does not mutate either input', () => {
@@ -53,6 +74,13 @@ describe('flattenKeys / deFlattenKeys', () => {
         const flattened = flattenKeys({ app: { port: 3000 }, enabled: true });
         expect(flattened).toEqual({ 'app.port': '3000', enabled: 'true' });
         expect(deFlattenKeys(flattened)).toEqual({ app: { port: 3000 }, enabled: true });
+    });
+
+    test('flattenKeys JSON-stringifies non-plain leaf objects instead of dropping them', () => {
+        expect(flattenKeys({ when: new Date(0), url: new URL('https://a.b') })).toEqual({
+            when: '"1970-01-01T00:00:00.000Z"',
+            url: '"https://a.b/"',
+        });
     });
 
     test('deFlattenKeys keeps a non-JSON leaf as its raw string', () => {

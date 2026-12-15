@@ -1,4 +1,4 @@
-import { deepMerge, getEnvVar, getEnvVars } from '@gobing-ai/ts-utils';
+import { deepMerge, getEnvVar, getEnvVars, isPlainObject } from '@gobing-ai/ts-utils';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { type ZodIssue, z } from 'zod';
 
@@ -148,10 +148,6 @@ export function parseConfigYaml(yamlText: string): Record<string, unknown> {
 /** Parses YAML text and builds a validated {@link Config}, equivalent to `buildConfigFromObject(parseConfigYaml(…))`. */
 export function buildConfigFromYaml(yamlText: string, options: { overrides?: Partial<Config> } = {}): Config {
     return buildConfigFromObject(parseConfigYaml(yamlText), options);
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function deepFreeze<T extends Record<string, unknown>>(obj: T): T {

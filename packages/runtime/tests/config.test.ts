@@ -31,6 +31,14 @@ describe('config helpers', () => {
         removeEnvVar('RUNTIME_TEST_VALUE');
     });
 
+    test('interpolateTree leaves non-plain objects unchanged', () => {
+        const when = new Date(0);
+        const tags = new Set(['a']);
+        const out = interpolateTree({ when, tags }) as { when: unknown; tags: unknown };
+        expect(out.when).toBe(when);
+        expect(out.tags).toBe(tags);
+    });
+
     test('builds frozen validated config with overrides', () => {
         const config = buildConfigFromObject(
             { app: { name: 'demo', port: 3001 }, database: { url: 'file.db' } },

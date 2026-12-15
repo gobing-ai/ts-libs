@@ -8,6 +8,11 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+### Fixed
+
+- fix(ts-utils, ts-runtime): `isPlainObject` now accepts only plain objects (`Object.prototype` or a null prototype), so `Date`, `Map`, `Set`, `RegExp`, `URL` and class instances are no longer walked as empty objects — `deepMerge` replaces them wholesale, `flattenKeys` JSON-stringifies them, and `interpolateTree` and `deepFreeze` leave them unchanged; ts-runtime drops its duplicate helper and imports the ts-utils one.
+  <!-- src: packages/utils/src/object.ts:2, packages/utils/src/object.ts:24, packages/runtime/src/config.ts:119 · confidence: HIGH -->
+
 ## [0.9.4] - 2026-12-14
 
 ### Fixed
