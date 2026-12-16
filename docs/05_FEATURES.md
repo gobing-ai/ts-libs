@@ -3,10 +3,10 @@ name: Features
 doc: 05_FEATURES
 owns: STATUS — feature decomposition + state; index over docs/features/
 authority: derived
-version: 1.6.1
+version: 1.7.0
 derived_from: [00_ADR, 01_PRD]
 owner: Robin Min
-updated_at: 2026-10-19
+updated_at: 2026-12-15
 read_before: finding a feature's state
 edit_rules: 99 §6.6
 sync: [T4, T9]
@@ -14,8 +14,8 @@ sync: [T4, T9]
 
 # Features
 
-Feature satellites are owned by `spur feature`. The generated, authoritative roster is
-[`docs/features/INDEX.md`](features/INDEX.md); refresh it with `spur feature refresh` after satellite changes.
+Feature satellites are owned by `spur feature`. Refresh the [generated roster](features/INDEX.md)
+with `spur feature refresh --feature <id>` after satellite changes.
 
 ## Feature summary
 
@@ -41,6 +41,7 @@ Feature satellites are owned by `spur feature`. The generated, authoritative ros
 | G | ts-runtime | ⏳ planned | [`G_ts-runtime.md`](features/G_ts-runtime.md) |
 | H | ts-utils | ⏳ planned | [`H_ts-utils.md`](features/H_ts-utils.md) |
 | I | Add DeepSeek dsh coding agent support | 🔶 partial | [`I_add-deepseek-dsh-coding-agent-support.md`](features/I_add-deepseek-dsh-coding-agent-support.md) |
+| I1 | ↳ Upgrade the dsh shim to the 0.2.x headless contract | ✅ done | [`I1_upgrade-the-dsh-shim-to-the-0-2-x-headless-contract.md`](features/I1_upgrade-the-dsh-shim-to-the-0-2-x-headless-contract.md) |
 | J | Local Laya decision backend in ts-laya-mlx | ✅ done | [`J_local-laya-decision-backend-in-ts-laya-mlx.md`](features/J_local-laya-decision-backend-in-ts-laya-mlx.md) |
 | K | Apple fm on-device agent and ts-decision-fm decision backend | ✅ done | [`K_apple-fm-on-device-agent-and-ts-decision-fm-decision-backend.md`](features/K_apple-fm-on-device-agent-and-ts-decision-fm-decision-backend.md) |
 | L | hardening-review-remediation | ✅ done | [`L_hardening-review-remediation.md`](features/L_hardening-review-remediation.md) |
@@ -53,6 +54,9 @@ Feature satellites are owned by `spur feature`. The generated, authoritative ros
 | O1 | ↳ LLM agents as decision makers and decision-backend boundary cleanup | ✅ done | [`O1_llm-agents-as-decision-makers-and-decision-backend-boundary-cleanup.md`](features/O1_llm-agents-as-decision-makers-and-decision-backend-boundary-cleanup.md) |
 | O2 | ↳ Decision maker fallback chains, shadow makers and fallback diagnostics | ✅ done | [`O2_decision-maker-fallback-chains-shadow-makers-and-fallback-diagnostics.md`](features/O2_decision-maker-fallback-chains-shadow-makers-and-fallback-diagnostics.md) |
 | O3 | ↳ Gemini Decision 1 and GPT-6 Luna DecisionMaker drivers (ADR-042) | ✅ done | [`O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md`](features/O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md) |
+| O4 | ↳ Consolidate the decision contract and providers into ts-ai-decision | ✅ done | [`O4_consolidate-decision-contract-and-providers-into-ts-ai-decision.md`](features/O4_consolidate-decision-contract-and-providers-into-ts-ai-decision.md) |
+| O5 | ↳ Managed local Kev server lifecycle for kev-local | ✅ done | [`O5_managed-local-kev-server-lifecycle-for-kev-local.md`](features/O5_managed-local-kev-server-lifecycle-for-kev-local.md) |
+| O6 | ↳ npm deprecation of retired decision packages after 0.9.0 | ✅ done | [`O6_npm-deprecation-of-retired-decision-packages-after-0-9-0.md`](features/O6_npm-deprecation-of-retired-decision-packages-after-0-9-0.md) |
 | O7 | ↳ Self-loading laya-local provider from an exported ONNX model directory | ✅ done | [`O7_self-loading-laya-local-provider-from-an-exported-onnx-model-directory.md`](features/O7_self-loading-laya-local-provider-from-an-exported-onnx-model-directory.md) |
 | O8 | ↳ Side-effect-free maker readiness and supervisable kev-local spawn | ✅ done | [`O8_side-effect-free-maker-readiness-and-supervisable-kev-local-spawn.md`](features/O8_side-effect-free-maker-readiness-and-supervisable-kev-local-spawn.md) |
 

@@ -3,10 +3,10 @@ name: Design
 doc: 04_DESIGN
 owns: SURFACE — concrete shapes: every CLI command, flag, config key, env var, table, DTO; index over docs/design/
 authority: derived
-version: 1.8.0
+version: 1.9.0
 derived_from: [00_ADR, 01_PRD]
 owner: Robin Min
-updated_at: 2026-12-03
+updated_at: 2026-12-15
 read_before: changing a public export, config key, schema, or DTO
 edit_rules: 99 §6.5
 sync: [T3, T9]
@@ -21,7 +21,7 @@ API; generated declarations are the compile-time contract.
 
 | Surface | Status | Design document |
 |---------|--------|-----------------|
-| Package export maps | current | [`package-exports.md`](design/package-exports.md) |
+| Package entry points and subpaths | current | [`package-exports.md`](design/package-exports.md) |
 | Original `DecisionMaker` design | historical ADR-026; ownership and signatures superseded by ADR-043 (see `ai-decision-consolidation.md`) | [`decision-maker.md`](design/decision-maker.md) |
 | Laya local decision backend (`ts-laya-mlx`) | superseded 2026-12-02 — ADR-044 (see `ai-decision-consolidation.md`) | [`laya-local-decision-backend.md`](design/laya-local-decision-backend.md) |
 | Apple `fm` decision backend (`ts-decision-fm`) and `fm` agent | superseded 2026-12-02 — ADR-043; the `fm` agent shim itself is live in `ts-ai-runner` | [`decision-fm-backend.md`](design/decision-fm-backend.md) |

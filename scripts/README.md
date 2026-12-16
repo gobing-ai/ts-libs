@@ -8,6 +8,7 @@
 bun scripts/builder.ts bump-version <version> [--push]
 bun scripts/builder.ts drop-tags <version> [--remote]
 bun scripts/builder.ts verify-publish <aggregate-tag> [--dispatch]
+bun scripts/builder.ts clean
 bun scripts/builder.ts build
 bun scripts/builder.ts typecheck
 bun scripts/builder.ts fix-dist-esm-extensions <dist-dir> [...dist-dir]
@@ -43,7 +44,7 @@ bun run bump-ver 0.1.6 --push
 bun run drop-tags 0.1.6 --remote
 ```
 
-Root `build` and `typecheck` also delegate here. They discover publishable workspaces from the root `workspaces` globs, sort them by internal package dependencies, then run each package script. The sort is canonical — it depends on the package set, not on filesystem discovery order — so the sequence is identical on every machine and in CI. `build` finishes by smoke-importing every package's `dist/index.js` with Bun; packages listed in `buildConfig.nodeSmokePackages` are also smoke-imported with Node. That list is empty by default.
+Root `clean`, `build`, and `typecheck` delegate here and discover publishable workspaces from the root `workspaces` globs. Builds and typechecks run package scripts in a deterministic dependency order across machines and CI. `build` finishes with the [distribution import smoke checks](../docs/PACKAGE_RELEASE.md#4-verify-workspace-discovery).
 
 ## Layout
 

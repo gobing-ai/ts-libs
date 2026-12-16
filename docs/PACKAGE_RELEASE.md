@@ -180,7 +180,7 @@ bun run typecheck
 bun run build
 ```
 
-By default, `bun run build` smoke-imports every publishable package with Bun. `buildConfig.nodeSmokePackages` is empty by default; add a package there only when Node import compatibility is an explicit contract.
+`bun run build` smoke-imports every publishable package with Bun and also smoke-imports `@gobing-ai/ts-db` with Node via `buildConfig.nodeSmokePackages`.
 
 ### 5. Done — switch to the normal flow
 

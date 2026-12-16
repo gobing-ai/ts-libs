@@ -47,7 +47,7 @@ bun run lint         # biome check + per-package tsc --noEmit
 bun run format       # biome check --write
 bun run test         # bun test --coverage (all packages)
 bun run check        # lint + test
-bun run spur-check   # the canonical gate: lint + spur rule (recommended) + test + spur rule (coverage-gate)
+bun run spur-check   # lint + Spur pre-check + tests + Spur post-check + rule fixtures
 bun run build        # build all packages to dist/
 bun run bump-ver <x.y.z> [--push]   # lockstep version bump + release tags (release path — operator-run)
 ```
@@ -56,7 +56,7 @@ bun run bump-ver <x.y.z> [--push]   # lockstep version bump + release tags (rele
 
 1. `bun run spur-check` clean — Biome, per-package typecheck, tests (coverage), and **both** spur rule
    presets (`recommended-pre-check` before tests + `recommended-post-check` after tests), all
-   `--fail-on warning`.
+   `--fail-on warning`, followed by `bun run verify-rule-fixtures`.
 2. `bun run build` succeeds for every package.
 3. No test skipped/`.skip`'d/commented to go green. No `biome-ignore` added solely to silence the gate.
 4. `git status` shows only intentional changes.

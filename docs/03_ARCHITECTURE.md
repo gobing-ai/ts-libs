@@ -3,10 +3,10 @@ name: Architecture
 doc: 03_ARCHITECTURE
 owns: HOW — module boundaries, data flow, runtime model, invariants, rationale-in-depth
 authority: derived
-version: 1.11.0
+version: 1.12.0
 derived_from: [00_ADR, 01_PRD]
 owner: Robin Min
-updated_at: 2026-12-02
+updated_at: 2026-12-15
 read_before: cross-package, seam, or schema work
 edit_rules: 99 §6.4
 sync: [T1]
@@ -26,9 +26,9 @@ maker registry and the catalog hub. `ts-ai-runner` no longer exports a decision 
   builds the facade, and supplying neither `provider` nor the deprecated `driver` is a caller error.
 - **Providers.** `packages/ai-decision/src/providers/` holds eight providers behind that seam:
   `typesafe` (vendor SDK, the only SDK import in the workspace), `kev-local` (the TypeSafe recipe
-  against a caller-run Kev server), `llm-agent` (samples any installed coding agent through
-  `ts-ai-runner`), `fm-local` (Apple `fm` over one-shot processes), `laya-local` (a structural port
-  over a caller-loaded laya-ts agent, or a self-loading form over an exported ONNX directory backed
+  against a caller-run or opt-in library-managed Kev server, ADR-045/046), `llm-agent` (samples any
+  installed coding agent through `ts-ai-runner`), `fm-local` (Apple `fm` over one-shot processes),
+  `laya-local` (a structural port over a caller-loaded laya-ts agent, or a self-loading form over an exported ONNX directory backed
   by the vendored `src/vendor/laya-ts/` tree), and the hosted `clef`, `gemini`, `openai` REST
   providers over
   `ts-infra`'s `APIClient`.
@@ -100,8 +100,8 @@ symbol since ADR-043; the decision plane lives in `ts-ai-decision`.
 
 ## db
 
-`@gobing-ai/ts-db` is the drizzle-free persistence facade: typed adapters and DAOs on the main export,
-with schema construction and migrations isolated behind explicit subpaths.
+`@gobing-ai/ts-db` exposes the adapter factory, typed DAOs, and migration APIs from the main export.
+Concrete adapters use the `/bun-sqlite` and `/d1` subpaths. Schema construction uses `/schema`.
 
 ## dual-workflow-engine
 

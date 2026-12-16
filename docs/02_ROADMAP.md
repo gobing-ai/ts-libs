@@ -3,10 +3,10 @@ name: Roadmap
 doc: 02_ROADMAP
 owns: WHEN — phases, current vs deferred, sequencing
 authority: derived
-version: 1.4.0
+version: 1.5.0
 derived_from: [00_ADR, 01_PRD]
 owner: Robin Min
-updated_at: 2026-10-09
+updated_at: 2026-12-15
 read_before: placing work in a phase
 edit_rules: 99 §6.3
 sync: [T5]
