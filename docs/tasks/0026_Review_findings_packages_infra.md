@@ -5,7 +5,7 @@ status: done
 type: task
 profile: simple
 created_at: 2026-06-08T22:07:33.273Z
-updated_at: 2026-06-08T22:34:34.100Z
+updated_at: "2026-12-16T04:25:58.675Z"
 ---
 
 ## 0026. "Review findings: packages/infra"
@@ -98,6 +98,10 @@ They're captured here as architecture backlog.
 2. Fix P1 correctness blocker ✓ (fixed + regression test)
 3. Document deferred P2–P5 candidates ✓ (captured in Review table)
 4. Gate: `bun run spur-check` + `bun run build` ✓ (green)
+
+### Testing
+
+The recorded verification in Background (2026-06-08) and Review reports 1,254 passing tests and a successful eight-package build. See Review for the per-finding outcomes.
 
 ### Review
 

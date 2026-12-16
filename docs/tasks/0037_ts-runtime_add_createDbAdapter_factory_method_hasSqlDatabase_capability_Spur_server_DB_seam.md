@@ -78,6 +78,22 @@ divergence lives only in ts-runtime). This task is Spur prerequisite **P1**.
 task S1 0073, which bumps the ts-runtime semver and calls the new method).
 
 
+### Plan
+
+- [ ] Pre-flight: verify `@gobing-ai/ts-db` does NOT depend on `@gobing-ai/ts-runtime` (no runtime cycle). Add `@gobing-ai/ts-db` to `packages/runtime/package.json` deps; use `import type { DbAdapter }` to keep it type-only if any cycle risk exists.
+- [ ] Define `DatabaseConfig` type in `packages/runtime/src/types.ts` (or a new `db-config.ts`): `{ url: string; driver?: string; d1Binding?: string }`.
+- [ ] Add `createDbAdapter(config: DatabaseConfig): Promise<DbAdapter>` to `interface RuntimeFactory` (`runtime-factory.ts`) (R1).
+- [ ] Add `readonly hasSqlDatabase: boolean` to `interface RuntimeCapabilities` (`types.ts`) (R2).
+- [ ] Grep every `RuntimeCapabilities` literal (`rg "hasFilesystem" packages/runtime/src`) and add `hasSqlDatabase` to each (node-bun=true, cf=false, test factory if present).
+- [ ] `nodeBunFactory.createDbAdapter` (`runtime-node-bun.ts`): open Bun SQLite at `config.url` via `ts-db` adapter constructor; return the connected `DbAdapter` (connection only, no migration — caller owns schema) (R3). `capabilities.hasSqlDatabase = true`.
+- [ ] Export `class D1NotConfiguredError extends Error` from the package index (`packages/runtime/src/index.ts`).
+- [ ] `cloudflareWorkersFactory.createDbAdapter` (`runtime-cf.ts`): `throw new D1NotConfiguredError('D1 DbAdapter not yet implemented; see ts-db D1 round')` (R4). `capabilities.hasSqlDatabase = false`.
+- [ ] Export `DatabaseConfig`, `D1NotConfiguredError`, and re-export `DbAdapter` type from `packages/runtime/src/index.ts` so consumers import the DB seam from `@gobing-ai/ts-runtime`.
+- [ ] Tests (`packages/runtime/tests/`): (a) `nodeBunFactory.createDbAdapter(':memory:')` returns a usable adapter (run a trivial `SELECT 1` / a known ts-db smoke); (b) the returned capabilities expose `hasSqlDatabase:true` for node-bun, `false` for cf; (c) `cloudflareWorkersFactory.createDbAdapter` rejects/throws `D1NotConfiguredError` (instanceof assertion); (d) the interface widening compiles (type-level: a `RuntimeCapabilities` value requires `hasSqlDatabase`). Per-file >=90% line+func (R6).
+- [ ] Gate: `bun run spur-check` (or the package's gate) green; no breaking change to existing factory consumers (R7).
+- [ ] Bump `@gobing-ai/ts-runtime` semver MINOR; publish. Record the released version in this task so Spur task 0073 can pin it (R7).
+- [ ] Hand-off note: Spur task **0073 (S1 — ServerContext + DB wiring)** consumes this by bumping the ts-runtime catalog entry and routing `ServerContext.getDb()` through `RuntimeFactory.createDbAdapter()`.
+
 ### Solution
 
 Add a DB seam to `@gobing-ai/ts-runtime` via interface widening: `RuntimeFactory.createDbAdapter(config)` + `RuntimeCapabilities.hasSqlDatabase`. Type-only import of `DbAdapter` from `@gobing-ai/ts-db` (`import type`) to avoid any runtime cycle — ts-runtime depends on ts-db at the type level only.
@@ -95,27 +111,54 @@ Add a DB seam to `@gobing-ai/ts-runtime` via interface widening: `RuntimeFactory
 **Out of scope:** D1 `DbAdapter` implementation in ts-db (deferred round); Spur-side consumption (Spur task 0073).
 
 
-### Plan
+### Testing
 
-- [ ] Pre-flight: verify `@gobing-ai/ts-db` does NOT depend on `@gobing-ai/ts-runtime` (no runtime cycle). Add `@gobing-ai/ts-db` to `packages/runtime/package.json` deps; use `import type { DbAdapter }` to keep it type-only if any cycle risk exists.
-- [ ] Define `DatabaseConfig` type in `packages/runtime/src/types.ts` (or a new `db-config.ts`): `{ url: string; driver?: string; d1Binding?: string }`.
-- [ ] Add `createDbAdapter(config: DatabaseConfig): Promise<DbAdapter>` to `interface RuntimeFactory` (`runtime-factory.ts`) (R1).
-- [ ] Add `readonly hasSqlDatabase: boolean` to `interface RuntimeCapabilities` (`types.ts`) (R2).
-- [ ] Grep every `RuntimeCapabilities` literal (`rg "hasFilesystem" packages/runtime/src`) and add `hasSqlDatabase` to each (node-bun=true, cf=false, test factory if present).
-- [ ] `nodeBunFactory.createDbAdapter` (`runtime-node-bun.ts`): open Bun SQLite at `config.url` via `ts-db` adapter constructor; return the connected `DbAdapter` (connection only, no migration — caller owns schema) (R3). `capabilities.hasSqlDatabase = true`.
-- [ ] Export `class D1NotConfiguredError extends Error` from the package index (`packages/runtime/src/index.ts`).
-- [ ] `cloudflareWorkersFactory.createDbAdapter` (`runtime-cf.ts`): `throw new D1NotConfiguredError('D1 DbAdapter not yet implemented; see ts-db D1 round')` (R4). `capabilities.hasSqlDatabase = false`.
-- [ ] Export `DatabaseConfig`, `D1NotConfiguredError`, and re-export `DbAdapter` type from `packages/runtime/src/index.ts` so consumers import the DB seam from `@gobing-ai/ts-runtime`.
-- [ ] Tests (`packages/runtime/tests/`): (a) `nodeBunFactory.createDbAdapter(':memory:')` returns a usable adapter (run a trivial `SELECT 1` / a known ts-db smoke); (b) the returned capabilities expose `hasSqlDatabase:true` for node-bun, `false` for cf; (c) `cloudflareWorkersFactory.createDbAdapter` rejects/throws `D1NotConfiguredError` (instanceof assertion); (d) the interface widening compiles (type-level: a `RuntimeCapabilities` value requires `hasSqlDatabase`). Per-file >=90% line+func (R6).
-- [ ] Gate: `bun run spur-check` (or the package's gate) green; no breaking change to existing factory consumers (R7).
-- [ ] Bump `@gobing-ai/ts-runtime` semver MINOR; publish. Record the released version in this task so Spur task 0073 can pin it (R7).
-- [ ] Hand-off note: Spur task **0073 (S1 — ServerContext + DB wiring)** consumes this by bumping the ts-runtime catalog entry and routing `ServerContext.getDb()` through `RuntimeFactory.createDbAdapter()`.
+**Date:** 2026-06-15T18:00:00Z
+**Command:** `bun run spur-check` + `bun run build`
+**Result:** ALL PASS
 
-## Review
+#### Test coverage
+
+| File | % Funcs | % Lines |
+|------|---------|---------|
+| `packages/runtime/src/db-errors.ts` | 100.00 | 100.00 |
+| `packages/runtime/src/runtime-cf.ts` | 100.00 | 100.00 |
+| `packages/runtime/src/runtime-node-bun.ts` | 100.00 | 100.00 |
+| `packages/runtime/src/types.ts` | 100.00 | 100.00 |
+
+#### Test file: `packages/runtime/tests/create-db-adapter.test.ts` (8 tests)
+
+1. `nodeBunFactory.createDbAdapter > returns a connected DbAdapter for an in-memory database` — opens `:memory:`, creates table, inserts, queries, asserts row data. Verifies connection works end-to-end.
+2. `nodeBunFactory.createDbAdapter > the returned adapter satisfies the RuntimeDbAdapter type` — type-level check that the returned adapter is assignable to `RuntimeDbAdapter`.
+3. `capabilities.hasSqlDatabase > is true on nodeBunFactory` — R2/R3.
+4. `capabilities.hasSqlDatabase > is false on cloudflareWorkersFactory` — R2/R4.
+5. `cloudflareWorkersFactory.createDbAdapter > rejects with D1NotConfiguredError` — R4, instanceof assertion.
+6. `cloudflareWorkersFactory.createDbAdapter > the error carries the expected name` — R4, name field.
+7. `D1NotConfiguredError > extends Error with the correct name` — error class contract.
+8. `D1NotConfiguredError > accepts a custom message` — error class flexibility.
+
+#### Existing test updated
+
+- `packages/runtime/tests/runtime-node-bun.test.ts:53` — added `hasSqlDatabase: true` to the `toEqual` capabilities assertion (interface widening).
+
+#### Gate results
+
+```
+spur-check: 1460 pass, 0 fail (37 pre-check + 2 post-check rules all green)
+build: 8/8 packages built successfully
+```
+
+
+#### Artifacts
+
+| Type | Path | Agent | Date |
+| ---- | ---- | ----- | ---- |
+
+### Review
 
 **Verdict: PASS**
 
-### Requirements traceability
+#### Requirements traceability
 
 | Req | Status | Evidence |
 |-----|--------|----------|
@@ -127,7 +170,7 @@ Add a DB seam to `@gobing-ai/ts-runtime` via interface widening: `RuntimeFactory
 | R6: Tests cover Bun adapter, capabilities, CF stub | PASS | `tests/create-db-adapter.test.ts` — 8 tests: (a) `:memory:` adapter executes SQL, (b) type annotation compiles, (c) node-bun `hasSqlDatabase:true`, (d) cf `hasSqlDatabase:false`, (e) CF rejects with `D1NotConfiguredError` instanceof, (f) error name, (g) `D1NotConfiguredError` extends Error, (h) custom message. All pass. |
 | R7: No breaking change to existing consumers | PASS | Interface widening: `hasSqlDatabase` added (required field — all literals updated). `createDbAdapter` is additive. Deprecated re-exports preserved. All packages typecheck + build green. |
 
-### SECU review
+#### SECU review
 
 **S — Security:** No external input handling, no secrets, no network. The dynamic import uses a hardcoded module specifier (no injection surface). `DatabaseConfig.url` is passed directly to ts-db's factory — no SQL interpolation in ts-runtime.
 
@@ -137,60 +180,17 @@ Add a DB seam to `@gobing-ai/ts-runtime` via interface widening: `RuntimeFactory
 
 **U — Usability:** `DatabaseConfig` is focused (`{url, driver?, d1Binding?}`) — does not bloat the general runtime `Config`. README section 8 documents the seam, the boundary, and the dependency note. `D1NotConfiguredError` and `DatabaseConfig` exported from the package index.
 
-### Architecture note (SECU-1): structural type vs. type-only import
+#### Architecture note (SECU-1): structural type vs. type-only import
 
 The Design anticipated using `import type { DbAdapter }` to avoid a runtime cycle. In practice, `ts-db` depends on `ts-runtime` (confirmed in `packages/db/package.json:69`), making ANY import — even type-only — problematic at BUILD time: the build order is runtime → db, so when runtime builds, ts-db's `dist/` doesn't exist, and `import type` with `paths: {}` in the build config cannot resolve. A structural `RuntimeDbAdapter` type (the public method surface of `DbAdapter`, minus the `@internal db` property) is the correct decoupling — it compiles without ts-db and is structurally compatible with ts-db's `DbAdapter`.
 
-### Gate results
+#### Gate results
 
 - `bun run spur-check`: PASS (all 37 pre-check rules + 1460 tests + 2 post-check rules)
 - `bun run build`: PASS (all 8 packages)
 - No tests skipped or `.skip`'d
 - No `biome-ignore` added
 - `git status`: only intentional changes (15 files)
-
-## Testing
-
-**Date:** 2026-06-15T18:00:00Z
-**Command:** `bun run spur-check` + `bun run build`
-**Result:** ALL PASS
-
-### Test coverage
-
-| File | % Funcs | % Lines |
-|------|---------|---------|
-| `packages/runtime/src/db-errors.ts` | 100.00 | 100.00 |
-| `packages/runtime/src/runtime-cf.ts` | 100.00 | 100.00 |
-| `packages/runtime/src/runtime-node-bun.ts` | 100.00 | 100.00 |
-| `packages/runtime/src/types.ts` | 100.00 | 100.00 |
-
-### Test file: `packages/runtime/tests/create-db-adapter.test.ts` (8 tests)
-
-1. `nodeBunFactory.createDbAdapter > returns a connected DbAdapter for an in-memory database` — opens `:memory:`, creates table, inserts, queries, asserts row data. Verifies connection works end-to-end.
-2. `nodeBunFactory.createDbAdapter > the returned adapter satisfies the RuntimeDbAdapter type` — type-level check that the returned adapter is assignable to `RuntimeDbAdapter`.
-3. `capabilities.hasSqlDatabase > is true on nodeBunFactory` — R2/R3.
-4. `capabilities.hasSqlDatabase > is false on cloudflareWorkersFactory` — R2/R4.
-5. `cloudflareWorkersFactory.createDbAdapter > rejects with D1NotConfiguredError` — R4, instanceof assertion.
-6. `cloudflareWorkersFactory.createDbAdapter > the error carries the expected name` — R4, name field.
-7. `D1NotConfiguredError > extends Error with the correct name` — error class contract.
-8. `D1NotConfiguredError > accepts a custom message` — error class flexibility.
-
-### Existing test updated
-
-- `packages/runtime/tests/runtime-node-bun.test.ts:53` — added `hasSqlDatabase: true` to the `toEqual` capabilities assertion (interface widening).
-
-### Gate results
-
-```
-spur-check: 1460 pass, 0 fail (37 pre-check + 2 post-check rules all green)
-build: 8/8 packages built successfully
-```
-
-
-### Artifacts
-
-| Type | Path | Agent | Date |
-| ---- | ---- | ----- | ---- |
 
 ### References
 

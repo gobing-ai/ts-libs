@@ -36,7 +36,7 @@
     ├── [done] **O3**: Gemini Decision 1 and GPT-6 Luna DecisionMaker drivers ([O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md](./O3_gemini-decision-1-and-gpt-6-luna-decisionmaker-drivers.md))
     ├── [done] **O4**: Consolidate decision contract and providers into ts-ai-decision ([O4_consolidate-decision-contract-and-providers-into-ts-ai-decision.md](./O4_consolidate-decision-contract-and-providers-into-ts-ai-decision.md))
     ├── [done] **O5**: Managed local Kev server lifecycle for kev-local ([O5_managed-local-kev-server-lifecycle-for-kev-local.md](./O5_managed-local-kev-server-lifecycle-for-kev-local.md))
-    ├── [active] **O6**: npm deprecation of retired decision packages after 0.9.0 ([O6_npm-deprecation-of-retired-decision-packages-after-0-9-0.md](./O6_npm-deprecation-of-retired-decision-packages-after-0-9-0.md))
+    ├── [done] **O6**: npm deprecation of retired decision packages after 0.9.0 ([O6_npm-deprecation-of-retired-decision-packages-after-0-9-0.md](./O6_npm-deprecation-of-retired-decision-packages-after-0-9-0.md))
     ├── [done] **O7**: Self-loading laya-local provider from an exported ONNX model directory ([O7_self-loading-laya-local-provider-from-an-exported-onnx-model-directory.md](./O7_self-loading-laya-local-provider-from-an-exported-onnx-model-directory.md))
     └── [done] **O8**: Side-effect-free maker readiness and supervisable kev-local spawn ([O8_side-effect-free-maker-readiness-and-supervisable-kev-local-spawn.md](./O8_side-effect-free-maker-readiness-and-supervisable-kev-local-spawn.md))
 <!-- END AUTO-GENERATED -->

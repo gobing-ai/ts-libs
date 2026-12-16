@@ -6,9 +6,9 @@ type: task
 profile: complex
 priority: P2
 tags: [rule-engine,dual-workflow-engine,severity,error-policy,api,additive]
-dependencies: [ADR-006,ADR-013]
+dependencies: []
 created_at: 2026-06-04T22:24:26.829Z
-updated_at: 2026-06-05T00:00:00.000Z
+updated_at: "2026-12-16T04:26:06.697Z"
 ---
 
 ## 0014. align_severity_handling_rule-engine_stopOnFirst_and_workflow_onError_policy
@@ -138,6 +138,7 @@ All 10 requirements MET. No scope drift.
 
 ### References
 
+- Governing decisions: ADR-006 and ADR-013 in `docs/00_ADR.md`.
 
 ### History
 

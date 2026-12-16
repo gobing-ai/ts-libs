@@ -6,9 +6,9 @@ status: done
 type: task
 priority: P1
 tags: [team-mode,feature,ts-ai-runner,ts-db,identity,messaging]
-dependencies: ["@gobing-ai/ts-db 0.2.4 (inbox_messages table)","@gobing-ai/ts-ai-runner 0.2.5 (AiRunner base)"]
+dependencies: []
 created_at: 2026-06-02T17:55:06.281Z
-updated_at: "2026-07-31T17:22:23.046Z"
+updated_at: "2026-12-16T04:26:05.651Z"
 ---
 
 ## 0005. Implement team mode primitives in ts-ai-runner and ts-db
@@ -404,6 +404,8 @@ Guardrails:
 - `packages/ai-runner/src/slash-command.ts` — Existing extension pattern
 - `packages/ai-runner/src/index.ts` — Current public API surface
 - `docs/00_ADR.md` — ADR-005 (drizzle internal), ADR-006 (engine boundaries)
+
+- Original package prerequisites: `@gobing-ai/ts-db` 0.2.4 (inbox messages table) and `@gobing-ai/ts-ai-runner` 0.2.5 (AiRunner base).
 
 ### Solution
 - Implemented additive inbox persistence in `packages/db`: `inbox_messages` schema (`packages/db/src/schema/inbox-messages.ts:7`), embedded migrations, `InboxMessageDao` (`packages/db/src/inbox-message-dao.ts:89`), main-barrel exports, and the `@gobing-ai/ts-db/inbox` subpath (`packages/db/package.json:43`).

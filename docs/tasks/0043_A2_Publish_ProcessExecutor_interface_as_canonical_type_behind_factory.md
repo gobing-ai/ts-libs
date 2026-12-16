@@ -6,7 +6,7 @@ status: done
 type: task
 priority: P2
 created_at: 2026-07-13T16:58:22.349Z
-updated_at: 2026-07-13T17:44:09.122Z
+updated_at: "2026-12-16T04:25:59.819Z"
 ---
 
 ## 0043. A2: Publish ProcessExecutor interface as canonical type behind factory
@@ -88,6 +88,10 @@ Verification must cover interface assignability, compatibility construction, all
 5. Add focused type/runtime assertions for factory compatibility, legacy construction, Node/Bun behavior, and Cloudflare unsupported behavior.
 6. Update runtime and affected consumer README examples and diagrams to describe the interface, concrete provider, factory seam, and compatibility alias.
 7. Run focused tests and type checks for all affected packages, then run `bun run spur-check`, `bun run build`, and inspect `git status` for intentional changes only.
+
+### Solution
+
+The runtime exports the `ProcessExecutor` interface, the concrete `NodeProcessExecutor`, and the deprecated constructor alias. Runtime factories return the interface. See Testing for the 2026-07-13 verification and per-requirement evidence.
 
 ### Testing
 

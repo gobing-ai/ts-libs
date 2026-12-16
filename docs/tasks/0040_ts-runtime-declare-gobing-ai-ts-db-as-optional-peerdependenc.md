@@ -5,7 +5,7 @@ name: "ts-runtime: declare @gobing-ai/ts-db as optional peerDependency + ADR-012
 status: done
 type: task
 created_at: 2026-07-10T21:45:03.259Z
-updated_at: 2026-07-10T22:24:51.880Z
+updated_at: "2026-12-16T04:25:59.234Z"
 ---
 
 ## 0040. ts-runtime: declare @gobing-ai/ts-db as optional peerDependency + ADR-012 note for the literal createDbAdapter import
@@ -122,6 +122,10 @@ Declare the already-real runtime contract instead of leaving it implicit: `@gobi
 **SECUA review:** no blocker/major. One minor finding (weak default-message assertion in the cause-chaining test) was fixed post-verify on 2026-07-10: `create-db-adapter.test.ts:100` now asserts `toContain('@gobing-ai/ts-db')`, pinning the default-message contract. Scope check: every diff hunk in the 0040 file set maps to R1-R7; no scope creep. (Sibling working-tree changes — `path.ts`, `extensions.ts`, `path.test.ts`, `runtime-boundaries.yaml` — belong to the prior review-fix change, verified separately in the 2026-07-10 `/sp:dev-review packages` pass.)
 
 Coverage note: workspace-level coverage-gate rule passed; per-file thresholds met for all files touched by this task.
+### Review
+
+The SECUA review recorded in Testing (2026-07-10) found no blocker or major issue. The minor cause-chaining assertion finding was fixed in `packages/runtime/tests/create-db-adapter.test.ts`.
+
 ### References
 
 - Task 0037 (`docs/tasks/0037_...md`) — introduced the createDbAdapter seam; its Review SECU-1 note documents the original variable-specifier decision this task's context replaces.

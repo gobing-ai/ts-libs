@@ -20,7 +20,7 @@ Child of task 0006 (ADR-010), depends on 0009 (workflow host on shared registry)
 
 ### Requirements
 
-### Requirements Traceability
+#### Requirements Traceability
 
 - [x] **R1**: `WorkflowExtensionKind = 'actions'|'guards'`; `WorkflowExtensionRef { kind, absPath, sourceName }`
   → **MET** | `src/extensions.ts:15` (type), `src/extensions.ts:24-31` (interface)
@@ -71,19 +71,6 @@ Child of task 0006 (ADR-010), depends on 0009 (workflow host on shared registry)
 **File layout:** `packages/dual-workflow-engine/src/config/extensions.ts` alongside existing `config.ts`. Export wiring in `src/index.ts`.
 
 
-### Solution
-
-Add `src/config/extensions.ts` to `@gobing-ai/ts-dual-workflow-engine` that:
-
-1. **Defines** `WorkflowExtensionKind = 'actions' | 'guards'` and `WorkflowExtensionRef { kind, path, baseDir, sourceName }`.
-2. **Delegates** to the shared `loadExtensionModules<WorkflowExtensionKind>` from `@gobing-ai/ts-runtime/plugin`, which enforces the trust gate and validates module exports.
-3. **Registers** via a callback: `ref.kind === 'actions'` → `host.registerAction(action, 'extension')` for each `actions[]` entry; `ref.kind === 'guards'` → `host.registerGuard(guard, 'extension')` for each `guards[]` entry.
-4. **Validates** that the module export contains entries matching ref.kind; wrong-kind throws `WorkflowValidationError`.
-5. **Warns** on overrides using the shared logger, matching rule-engine convention.
-
-The shared loader handles the fail-closed gate (R4), relative-path enforcement (R6), module import, and export shape validation, so the workflow layer is thin — just kind routing and action/guard registration.
-
-
 ### Plan
 
 1. **Create `src/config/extensions.ts`** — `WorkflowExtensionKind`, `WorkflowExtensionRef`, `loadWorkflowExtensionsIntoHost()` calling shared `loadExtensionModules` with workflow registration callback, `collectWorkflowExtensions()` helper for future workflow-file-declared use.
@@ -97,28 +84,17 @@ The shared loader handles the fail-closed gate (R4), relative-path enforcement (
 5. **Gate:** `bun run spur-check` + `bun run build` clean.
 
 
-## Review
+### Solution
 
-**Date:** 2026-06-04
+Add `src/config/extensions.ts` to `@gobing-ai/ts-dual-workflow-engine` that:
 
-**Status:** 0 findings
-**Scope:** `packages/dual-workflow-engine/src/extensions.ts`, `tests/extensions.test.ts`, `README.md`, `src/index.ts`
-**Mode:** verify (full — SECU + traceability)
-**Channel:** inline
-**Gate:** `bun run lint` → pass | `bun test` → 149/149 pass | `bun run build` → pass | Coverage gate → PASS
+1. **Defines** `WorkflowExtensionKind = 'actions' | 'guards'` and `WorkflowExtensionRef { kind, path, baseDir, sourceName }`.
+2. **Delegates** to the shared `loadExtensionModules<WorkflowExtensionKind>` from `@gobing-ai/ts-runtime/plugin`, which enforces the trust gate and validates module exports.
+3. **Registers** via a callback: `ref.kind === 'actions'` → `host.registerAction(action, 'extension')` for each `actions[]` entry; `ref.kind === 'guards'` → `host.registerGuard(guard, 'extension')` for each `guards[]` entry.
+4. **Validates** that the module export contains entries matching ref.kind; wrong-kind throws `WorkflowValidationError`.
+5. **Warns** on overrides using the shared logger, matching rule-engine convention.
 
-**Re-verification 2026-06-04:** Second pass with `--fix all --force`. 0 findings. All 18 test extensions pass at 100% coverage. No `console.*`, no secrets, no injection surfaces. No fixes required.
-
-### SECU Analysis — Clean (0 findings)
-
-**Security:** Trust gate fail-closed enforced (throws before `moduleLoader`), path traversal pre-validated (`..` rejection),
-no hardcoded secrets, no injection surfaces, no ambient code-loading capability (caller supplies `moduleLoader`).
-
-**Efficiency:** Single-pass ref iteration, no DB access, no N+1 queries, no unbounded growth.
-
-**Correctness:** All error paths have descriptive messages. Edge cases handled: empty refs→no-op, missing actions[]/guards[]→WorkflowValidationError, wrong-kind→clear error. Type-safe — no `any` usage, proper `ActionRunner`/`GuardRunner` typing.
-
-**Usability:** All 4 exported symbols have JSDoc. Error messages include source name and path for diagnosis. API consistent with shared loader conventions from `@gobing-ai/ts-runtime/plugin`.
+The shared loader handles the fail-closed gate (R4), relative-path enforcement (R6), module import, and export shape validation, so the workflow layer is thin — just kind routing and action/guard registration.
 
 
 ### Testing
@@ -162,10 +138,34 @@ no hardcoded secrets, no injection surfaces, no ambient code-loading capability 
 Pre-existing spur `recommended` failures: `no-npm-pnpm-yarn-scripts` (3, in .spur/rules/ YAML docs), `every-export-has-tsdoc` (185, across all packages), `no-github-workflows` (2, intentional CI). None related to this task.
 
 
-### Artifacts
+#### Artifacts
 
 | Type | Path | Agent | Date |
 | ---- | ---- | ----- | ---- |
+
+### Review
+
+**Date:** 2026-06-04
+
+**Status:** 0 findings
+**Scope:** `packages/dual-workflow-engine/src/extensions.ts`, `tests/extensions.test.ts`, `README.md`, `src/index.ts`
+**Mode:** verify (full — SECU + traceability)
+**Channel:** inline
+**Gate:** `bun run lint` → pass | `bun test` → 149/149 pass | `bun run build` → pass | Coverage gate → PASS
+
+**Re-verification 2026-06-04:** Second pass with `--fix all --force`. 0 findings. All 18 test extensions pass at 100% coverage. No `console.*`, no secrets, no injection surfaces. No fixes required.
+
+#### SECU Analysis — Clean (0 findings)
+
+**Security:** Trust gate fail-closed enforced (throws before `moduleLoader`), path traversal pre-validated (`..` rejection),
+no hardcoded secrets, no injection surfaces, no ambient code-loading capability (caller supplies `moduleLoader`).
+
+**Efficiency:** Single-pass ref iteration, no DB access, no N+1 queries, no unbounded growth.
+
+**Correctness:** All error paths have descriptive messages. Edge cases handled: empty refs→no-op, missing actions[]/guards[]→WorkflowValidationError, wrong-kind→clear error. Type-safe — no `any` usage, proper `ActionRunner`/`GuardRunner` typing.
+
+**Usability:** All 4 exported symbols have JSDoc. Error messages include source name and path for diagnosis. API consistent with shared loader conventions from `@gobing-ai/ts-runtime/plugin`.
+
 
 ### References
 

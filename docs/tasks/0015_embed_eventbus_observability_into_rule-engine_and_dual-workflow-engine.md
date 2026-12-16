@@ -6,9 +6,9 @@ type: task
 profile: complex
 priority: P2
 tags: [rule-engine,dual-workflow-engine,observability,eventbus,ts-infra,dx,additive]
-dependencies: [ADR-006,ADR-013,task-0013,task-0014]
+dependencies: ["0013", "0014"]
 created_at: 2026-06-04T23:36:23.179Z
-updated_at: 2026-06-05T00:11:54Z
+updated_at: "2026-12-16T04:26:07.764Z"
 ---
 
 ## 0015. embed_eventbus_observability_into_rule-engine_and_dual-workflow-engine
@@ -152,6 +152,7 @@ Focused checks:
 
 ### References
 
+- Governing decisions: ADR-006 and ADR-013 in `docs/00_ADR.md`.
 
 ### History
 
