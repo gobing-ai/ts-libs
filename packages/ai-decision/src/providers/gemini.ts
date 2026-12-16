@@ -11,8 +11,19 @@ import {
 import type { Answer, DecisionProvider, Desc, Question, ScoreQuestion } from '../contract/types';
 import { validateAnswers, validateQuestions } from '../contract/validation';
 
+/**
+ * The hosted Gemini decision selectors this driver routes to. Both share `POST /v1beta/decisions`
+ * and the same request/response shape (https://aistudio.google.com/docs/decisions-api). Decision 2
+ * widens `noul` probabilities to the full [0, 1] range and makes `score` confidence spread-aware,
+ * so callers must recalibrate thresholds before moving; the default stays `gemini-decision-1`.
+ */
+export const GEMINI_DECISION_MODELS = ['gemini-decision-1', 'gemini-decision-2'] as const;
 /** The hosted Gemini decision selector this driver routes to. */
-export type GeminiDecisionModel = 'gemini-decision-1';
+export type GeminiDecisionModel = (typeof GEMINI_DECISION_MODELS)[number];
+
+function isGeminiDecisionModel(value: unknown): value is GeminiDecisionModel {
+    return GEMINI_DECISION_MODELS.includes(value as GeminiDecisionModel);
+}
 
 /** Construction options for {@link createGeminiProvider}. Credentials are always explicit. */
 export interface GeminiProviderOptions {
@@ -29,7 +40,8 @@ export interface GeminiProviderOptions {
 }
 
 const DEFAULT_BASE_URL = 'https://generativelanguage.googleapis.com';
-const QUESTION_ID_PATTERN = /^[A-Za-z0-9_.-]{1,100}$/;
+/** Mirrors the documented Decisions API key rule: `[A-Za-z0-9_-]+`, 1 to 64 characters. */
+const QUESTION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_QUESTIONS = 1000;
 const MAX_REQUEST_BODY_BYTES = 13 * 1024 * 1024;
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
@@ -140,8 +152,9 @@ function mapQuestion(name: string, q: Question): Record<string, unknown> {
             };
             if (q.yes !== undefined || q.no !== undefined) {
                 const criteria: Record<string, unknown> = {};
-                if (q.yes !== undefined) criteria.true = q.yes;
-                if (q.no !== undefined) criteria.false = q.no;
+                // The noul criteria keys are `true_description`/`false_description` in the API docs.
+                if (q.yes !== undefined) criteria.true_description = q.yes;
+                if (q.no !== undefined) criteria.false_description = q.no;
                 mapped.criteria = criteria;
             }
             return mapped;
@@ -251,8 +264,8 @@ export function createGeminiProvider(options: GeminiProviderOptions): DecisionPr
         throw new DecisionConfigError('Invalid timeoutMs: must be a positive integer', 'timeoutMs');
     }
 
-    if (configuredModel !== 'gemini-decision-1') {
-        throw new DecisionConfigError('Invalid model: must be gemini-decision-1', 'model');
+    if (!isGeminiDecisionModel(configuredModel)) {
+        throw new DecisionConfigError(`Invalid model: must be one of ${GEMINI_DECISION_MODELS.join(', ')}`, 'model');
     }
 
     const client = new APIClient({
@@ -270,9 +283,9 @@ export function createGeminiProvider(options: GeminiProviderOptions): DecisionPr
                 throw new DecisionRequestError('Invalid decision questions', undefined, undefined);
             }
 
-            if (model !== undefined && model !== 'gemini-decision-1') {
+            if (model !== undefined && !isGeminiDecisionModel(model)) {
                 throw new DecisionRequestError(
-                    'Invalid model selector: must be gemini-decision-1',
+                    `Invalid model selector: must be one of ${GEMINI_DECISION_MODELS.join(', ')}`,
                     undefined,
                     undefined,
                 );
@@ -291,7 +304,7 @@ export function createGeminiProvider(options: GeminiProviderOptions): DecisionPr
             for (const [name, q] of questionEntries) {
                 if (!QUESTION_ID_PATTERN.test(name)) {
                     throw new DecisionRequestError(
-                        'Question ID does not match pattern ^[A-Za-z0-9_.-]{1,100}$',
+                        'Question ID does not match pattern ^[A-Za-z0-9_-]{1,64}$',
                         undefined,
                         undefined,
                     );
@@ -503,8 +516,8 @@ export function createGeminiProvider(options: GeminiProviderOptions): DecisionPr
                         break;
                     }
                     case 'noul': {
-                        // Only the bare probability travels; a wire `confidence` is ignored — the
-                        // neutral contract refuses to fabricate calibration data.
+                        // The wire also returns `confidence` (`max(noul, 1 - noul)`); it is dropped
+                        // because `NoulAnswer` has no confidence field by contract.
                         const probability = rawAnswer.noul ?? rawAnswer.probability;
                         if (typeof probability !== 'number') {
                             throw new DecisionBackendError('Malformed noul answer in response', response.status);

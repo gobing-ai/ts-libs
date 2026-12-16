@@ -8,6 +8,16 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+### Added
+
+- feat(ai-decision): `gemini-decision-2` is selectable on the `gemini` provider (`GEMINI_DECISION_MODELS`, exported) while the default stays `gemini-decision-1` — Decision 2 widens `noul` probabilities to the full [0, 1] range and makes `score` confidence spread-aware, so callers must recalibrate thresholds; the same `/v1beta/decisions` endpoint and request/response shape are unchanged.
+  <!-- src: packages/ai-decision/src/providers/gemini.ts:20, packages/ai-decision/src/providers/gemini.ts:267, https://aistudio.google.com/docs/decisions-api · confidence: HIGH -->
+
+### Fixed
+
+- fix(ai-decision): the `gemini` provider now sends `noul` yes/no criteria under the documented `true_description`/`false_description` keys (was `true`/`false`) and enforces the API's question-key rule `[A-Za-z0-9_-]{1,64}` instead of `^[A-Za-z0-9_.-]{1,100}$`, so invalid keys fail locally instead of as an HTTP 400.
+  <!-- src: packages/ai-decision/src/providers/gemini.ts:44, packages/ai-decision/src/providers/gemini.ts:156 · confidence: HIGH -->
+
 ## [0.9.4] - 2026-12-14
 
 ### Fixed

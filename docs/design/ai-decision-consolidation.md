@@ -89,7 +89,7 @@ matching `*DriverOptions`/`*DriverConfig` types.
 | `fm-local` | `createFmProvider` | unchanged `FmDriverOptions` | Apple system model |
 | `laya-local` | `createLayaProvider` | `agent: LayaPredictor`, or `modelDir` + optional `device`/`loadAgent`/`fileSystem` (ADR-044 amendment, 2026-12-03); loaded lazily, memoised, disposed with the provider; no `model` (laya-ts `PredictOptions` has none); served model read from `result.model` | caller-loaded laya-ts agent, or the vendored laya-ts over an exported ONNX directory |
 | `clef` | `createClefProvider` | `accountId`, `apiToken`, `model = 'clef-flash'` | `clef`, `clef-flash`, `clef-omni` |
-| `gemini` | `createGeminiProvider` | `apiKey`, `baseURL?`, `model = 'gemini-decision-1'` | `gemini-decision-1` |
+| `gemini` | `createGeminiProvider` | `apiKey`, `baseURL?`, `model = 'gemini-decision-1'` | `gemini-decision-1`, `gemini-decision-2` |
 | `openai` | `createOpenAIProvider` | `apiKey`, `baseURL?`, `model = 'gpt-6-luna'` | `gpt-6-luna` |
 
 `kev-local` is `createTypesafeProvider({ apiKey, baseURL, model })` under its own `name: 'kev-local'`.
@@ -138,7 +138,7 @@ to `reason: 'no-backend'` (ADR-040 chain advance).
 |---|---|---|
 | TypeSafe SDK | `@typesafe-ai/sdk` 0.7.0 (latest on npm) | `npm view @typesafe-ai/sdk version` |
 | Kev | Kev 1.0, `jaredpalmer/kev-0.8b` rev `9a45d25e` | HF model card |
-| Gemini | `gemini-decision-1` (only model) | Google blog, 2026-11-11 |
+| Gemini | `gemini-decision-1` (default) and `gemini-decision-2` (opt-in, 2026-12-15); Decision 2 widens `noul` to [0, 1] and makes `score` confidence spread-aware, so thresholds need recalibration | Google blog 2026-11-11 / 2026-12-15; https://aistudio.google.com/docs/decisions-api |
 | OpenAI | `gpt-6-luna` (only Decisions model) | OpenAI Decisions API docs/coverage |
 | Clef | `clef`, `clef-flash`, `clef-omni` (new) | Cloudflare Workers AI model page: id `@cf/cloudflare/clef-omni` (verified 2026-12-02) |
 | laya | laya-ts at laya v0.5.12; not published to npm; HF repo ships no ONNX bundle | GitHub releases, `npm view laya-ts` 404 |

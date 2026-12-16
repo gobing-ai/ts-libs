@@ -37,7 +37,7 @@ through, `ts-infra` the hosted REST transport, `ts-runtime` env/paths/process ex
 | `fm-local` | Apple Foundation Models via `fm` (ADR-029/030) | `FmProviderOptions` | — | macOS 27 on Apple silicon, `fm` CLI | k-sample frequencies |
 | `laya-local` | Vendored laya-ts over a caller-loaded agent or an exported ONNX directory (ADR-044) | `LayaProviderOptions` (`{ agent }` or `{ modelDir, device?, loadAgent? }`) | `LAYA_MODEL_DIR` (model directory) | a loaded agent, or a model directory + the optional `onnxruntime-node` peer | from the local model |
 | `clef` | Cloudflare Workers AI Clef, `clef`/`clef-flash`/`clef-omni` (ADR-037/043) | `Partial<ClefProviderOptions>` | `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` | account + token | from the API |
-| `gemini` | Gemini Decision 1 (ADR-042/043) | `Partial<GeminiProviderOptions>` | `GEMINI_API_KEY` | a key | from the API |
+| `gemini` | Gemini Decision 1 / Decision 2 (ADR-042/043) | `Partial<GeminiProviderOptions>` | `GEMINI_API_KEY` | a key | from the API |
 | `openai` | GPT-6 Luna (ADR-042/043) | `Partial<OpenAIProviderOptions>` | `OPENAI_API_KEY` | a key | from the API |
 
 Built-ins are registered lazily: naming, listing and describing makers never constructs a provider

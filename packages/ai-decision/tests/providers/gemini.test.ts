@@ -180,6 +180,10 @@ describe('createGeminiProvider — construction (R1)', () => {
     test('valid model selectors pass construction', () => {
         expect(() => createGeminiProvider({ apiKey: VALID_KEY })).not.toThrow();
         expect(() => createGeminiProvider({ apiKey: VALID_KEY, model: 'gemini-decision-1' })).not.toThrow();
+        expect(() => createGeminiProvider({ apiKey: VALID_KEY, model: 'gemini-decision-2' })).not.toThrow();
+        expect(() => createGeminiProvider({ apiKey: VALID_KEY, model: 'gemini-decision-3' as never })).toThrow(
+            DecisionConfigError,
+        );
     });
 });
 
@@ -225,8 +229,38 @@ describe('createGeminiProvider — request shape (R2)', () => {
 
     test('per-call model overrides the configured default on the wire', async () => {
         const { driver, ctx } = driverWith({ model: 'gemini-decision-1' });
-        await driver.ask({ state: null, questions: { go: q.noul() }, model: 'gemini-decision-1' });
-        expect(ctx.wire().model).toBe('gemini-decision-1');
+        await driver.ask({ state: null, questions: { go: q.noul() }, model: 'gemini-decision-2' });
+        expect(ctx.wire().model).toBe('gemini-decision-2');
+    });
+
+    test('maps noul yes/no descriptions to the documented criteria keys', async () => {
+        const { driver, ctx } = driverWith();
+        await driver.ask({
+            state: null,
+            questions: { go: q.noul('Proceed?', { yes: 'Ship it', no: 'Hold it' }) },
+        });
+        expect(ctx.wire().questions.go).toEqual({
+            type: 'noul',
+            instructions: 'Proceed?',
+            criteria: { true_description: 'Ship it', false_description: 'Hold it' },
+        });
+    });
+
+    test('accepts Decision 2 probabilities outside the Decision 1 [0.01, 0.99] band', async () => {
+        const ctx = recordingFetch(() =>
+            makeValidResponse({
+                low: { type: 'noul', noul: 0.004, confidence: 0.996 },
+                high: { type: 'noul', noul: 0.997, confidence: 0.997 },
+            }),
+        );
+        const driver = createGeminiProvider({
+            apiKey: VALID_KEY,
+            model: 'gemini-decision-2',
+            fetch: ctx.fetcher as typeof fetch,
+        });
+        const answers = await driver.ask({ state: null, questions: { low: q.noul(), high: q.noul() } });
+        expect(answers.low).toEqual({ kind: 'noul', probability: 0.004 });
+        expect(answers.high).toEqual({ kind: 'noul', probability: 0.997 });
     });
 
     test('rejects an invalid per-call model selector before any transport', async () => {
@@ -275,14 +309,16 @@ describe('createGeminiProvider — request shape (R2)', () => {
         expect(ctx.callCount()).toBe(1);
     });
 
-    test('enforces the question ID pattern ^[A-Za-z0-9_.-]{1,100}$', async () => {
+    test('enforces the question ID pattern ^[A-Za-z0-9_-]{1,64}$', async () => {
         const { driver, ctx } = driverWith();
-        for (const badId of ['has space', 'emoji🚀', '', 'a'.repeat(101), 'slash/away']) {
+        for (const badId of ['has space', 'emoji🚀', '', 'a'.repeat(65), 'slash/away', 'dotted.id']) {
             await expect(driver.ask({ state: null, questions: { [badId]: q.noul() } })).rejects.toThrow(
                 DecisionRequestError,
             );
         }
-        await expect(driver.ask({ state: null, questions: { 'Ok.Id_1-x': q.noul() } })).resolves.toBeDefined();
+        await expect(
+            driver.ask({ state: null, questions: { Ok_Id: q.noul(), ['b'.repeat(64)]: q.noul() } }),
+        ).resolves.toBeDefined();
         expect(ctx.callCount()).toBe(1);
     });
 
