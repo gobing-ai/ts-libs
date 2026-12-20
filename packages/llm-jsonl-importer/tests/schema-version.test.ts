@@ -82,6 +82,7 @@ const KNOWN_SCHEMA_HASHES: Readonly<Record<string, string>> = {
     '0.9.5': '0e7e78d20282ecc892f0411b0f6a149e3ee2470f7fb23f561ad23d8588719fb7',
     '0.6.6': '0e7e78d20282ecc892f0411b0f6a149e3ee2470f7fb23f561ad23d8588719fb7',
     '0.9.6': '0e7e78d20282ecc892f0411b0f6a149e3ee2470f7fb23f561ad23d8588719fb7',
+    '0.9.7': '0e7e78d20282ecc892f0411b0f6a149e3ee2470f7fb23f561ad23d8588719fb7',
 };
 
 describe('HISTORY_IMPORT_SCHEMA_VERSION (0748 R1)', () => {
