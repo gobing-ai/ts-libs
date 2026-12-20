@@ -40,6 +40,7 @@ export interface SchedulerAdapter {
  * `cron` is present — the schedule XOR is enforced by the Node subpath's
  * `normalizeSchedulerJobs` before the user `start` callback runs.
  *
+ * An omitted `enabled` means active; consumers skip explicitly disabled jobs.
  * The `command` is declarative data: ts-infra validates and exposes it but
  * never executes it. The consuming application binds it to a queue-backed
  * command handler.
@@ -47,6 +48,7 @@ export interface SchedulerAdapter {
 export type SchedulerJobConfig =
     | {
           readonly name: string;
+          readonly enabled?: boolean;
           readonly command: string;
           readonly intervalMinutes: number;
           readonly cron?: never;
@@ -54,6 +56,7 @@ export type SchedulerJobConfig =
       }
     | {
           readonly name: string;
+          readonly enabled?: boolean;
           readonly command: string;
           readonly cron: string;
           readonly intervalMinutes?: never;

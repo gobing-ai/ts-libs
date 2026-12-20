@@ -147,6 +147,10 @@ function normalizeSchedulerJobs(raw: unknown): readonly SchedulerJobConfig[] {
         const command = typeof entry.command === 'string' ? entry.command.trim() : '';
         const cron = typeof entry.cron === 'string' ? entry.cron.trim() : '';
         const interval = entry.intervalMinutes;
+        const enabled = entry.enabled;
+        if (enabled !== undefined && typeof enabled !== 'boolean') {
+            throw new ConfigValidationError(`bootstrap.scheduler.jobs.${index}.enabled must be a boolean`);
+        }
         // Per-job execution policy (A21): undefined inherits, explicit null is
         // unlimited, otherwise a positive integer. Validated here so a bad
         // value aborts startup with the exact job path.
@@ -197,7 +201,7 @@ function normalizeSchedulerJobs(raw: unknown): readonly SchedulerJobConfig[] {
                     `bootstrap.scheduler.jobs.${index}.intervalMinutes must be an integer in 1..${MAX_INTERVAL_MINUTES}`,
                 );
             }
-            jobs.push({ name, command, intervalMinutes: interval as number, timeoutMs });
+            jobs.push({ name, command, intervalMinutes: interval as number, timeoutMs, enabled });
         } else {
             if (cron === '') {
                 throw new ConfigValidationError(`bootstrap.scheduler.jobs.${index}.cron must be a non-empty string`);
@@ -208,7 +212,7 @@ function normalizeSchedulerJobs(raw: unknown): readonly SchedulerJobConfig[] {
                 const detail = error instanceof Error ? error.message : String(error);
                 throw new ConfigValidationError(`bootstrap.scheduler.jobs.${index}.cron: ${detail}`);
             }
-            jobs.push({ name, command, cron, timeoutMs });
+            jobs.push({ name, command, cron, timeoutMs, enabled });
         }
     });
 

@@ -914,8 +914,13 @@ bootstrap:
         intervalMinutes: 5
         command: python tools/rollup.py
       - name: nightly
+        enabled: false
         cron: '0 3 * * *'
         command: bun tools/nightly.ts
+      - name: explicit
+        enabled: true
+        intervalMinutes: 10
+        command: bun tools/explicit.ts
 `,
         );
         try {
@@ -926,7 +931,8 @@ bootstrap:
 
             expect(app.config.scheduler.jobs).toEqual([
                 { name: 'cache', command: 'python tools/rollup.py', intervalMinutes: 5 },
-                { name: 'nightly', command: 'bun tools/nightly.ts', cron: '0 3 * * *' },
+                { name: 'nightly', command: 'bun tools/nightly.ts', cron: '0 3 * * *', enabled: false },
+                { name: 'explicit', command: 'bun tools/explicit.ts', intervalMinutes: 10, enabled: true },
             ]);
             expect(app.config.scheduler.enabled).toBe(true);
             await app.stop();
@@ -1085,6 +1091,16 @@ bootstrap:
                     '        timeoutMs: 0',
                 ].join('\n'),
                 pathFragment: 'bootstrap.scheduler.jobs.0.timeoutMs',
+            },
+            {
+                body: [
+                    '    jobs:',
+                    '      - name: badenabled',
+                    '        intervalMinutes: 5',
+                    '        command: c',
+                    '        enabled: "false"',
+                ].join('\n'),
+                pathFragment: 'bootstrap.scheduler.jobs.0.enabled',
             },
         ];
 

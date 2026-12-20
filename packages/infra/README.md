@@ -355,7 +355,8 @@ nothing silently falls back.
 **Declarative jobs.** `runNodeApplication` (see `./application-node`) validates
 `bootstrap.scheduler.jobs`, an array of `SchedulerJobConfig` items — each a non-empty `name` and
 `command` plus exactly one of an integer `intervalMinutes` (`1..35791`) or a cron string using the
-grammar above. Jobs are validated and normalized whether or not the scheduler is enabled; a disabled
+grammar above. An optional boolean `enabled` defaults to active; consumers must skip jobs with
+`enabled: false` while retaining their definitions. Jobs are validated and normalized whether or not the scheduler is enabled; a disabled
 scheduler retains validated definitions but creates no adapter and runs nothing. ts-infra treats
 `command` as declarative data and never executes it — the consuming application binds it to its own
 handler.
