@@ -8,6 +8,13 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+## [0.9.6] - 2026-12-19
+
+### Added
+
+- feat(infra): scheduler jobs accept an optional boolean `enabled`; an omitted value means active, a non-boolean rejects bootstrap config at `bootstrap.scheduler.jobs.<index>.enabled`, and normalization preserves the flag on both the interval and cron job shapes (4413a54f).
+  <!-- src: packages/infra/src/application-node.ts:151, packages/infra/src/application-node.ts:204, packages/infra/src/scheduler/types.ts:51 · confidence: HIGH -->
+
 ## [0.9.5] - 2026-12-15
 
 ### Added
