@@ -10,13 +10,14 @@ import { requestBodyText, streamedJson } from '../helpers/sdk-fetch';
 
 /** Record one request and answer with the System One envelope the TypeSafe wire expects. */
 function stubFetch() {
-    const requests: Array<{ url: string; body: Record<string, unknown>; auth: string }> = [];
+    const requests: Array<{ url: string; body: Record<string, unknown>; auth: string; encoding: string | null }> = [];
     const fetchImpl = (async (input: unknown, init?: RequestInit) => {
         const headers = (init?.headers ?? {}) as Record<string, string>;
         requests.push({
             url: String(input),
             body: JSON.parse(requestBodyText(init)) as Record<string, unknown>,
             auth: headers.Authorization ?? '',
+            encoding: new Headers(init?.headers).get('content-encoding'),
         });
         return streamedJson({
             model: 'kev-latest',
@@ -39,6 +40,15 @@ describe('kev-local provider (task 0126 R1/R2)', () => {
         expect(request?.url.startsWith('http://127.0.0.1:8008/')).toBe(true);
         expect(request?.body.model).toBe('kev-latest');
         expect(request?.auth.length).toBeGreaterThan('Bearer '.length);
+    });
+
+    it('sends large Kev requests as uncompressed JSON', async () => {
+        const { requests, fetchImpl } = stubFetch();
+        const provider = createKevProvider({ fetch: fetchImpl });
+        const prompt = 'type error in source.ts:12 '.repeat(60);
+        await provider.ask({ state: null, questions: { go: q.choice(prompt, { yes: 'Y', no: 'N' }) } });
+        expect(requests[0]?.encoding).toBeNull();
+        expect(JSON.stringify(requests[0]?.body)).toContain(prompt);
     });
 
     it('honours baseURL, model and apiKey overrides, and a per-call model wins', async () => {

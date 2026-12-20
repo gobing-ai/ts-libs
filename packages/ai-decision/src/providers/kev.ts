@@ -32,6 +32,8 @@ export function createKevProvider(options: KevProviderOptions = {}): DecisionPro
         apiKey: options.apiKey ?? 'local',
         baseURL: options.baseURL ?? 'http://127.0.0.1:8008',
         model: options.model ?? 'kev-latest',
+        // Kev expects plain JSON; the SDK compresses larger bodies by default.
+        compression: false,
         ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     });

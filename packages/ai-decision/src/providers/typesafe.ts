@@ -43,6 +43,7 @@ export interface TypesafeProviderOptions {
     baseURL?: string;
     timeoutMs?: number;
     maxRetries?: number;
+    compression?: false;
     fetch?: typeof fetch;
 }
 
@@ -97,6 +98,7 @@ export function createTypesafeProvider(config: TypesafeProviderOptions): Typesaf
             baseURL: config.baseURL,
             defaultModel: config.model,
             timeout: config.timeoutMs,
+            compression: config.compression,
             retry: config.maxRetries === undefined ? undefined : { maxRetries: config.maxRetries },
             fetch: streamBackedFetch(config.fetch ?? fetch),
         });

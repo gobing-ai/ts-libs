@@ -49,7 +49,8 @@ where `providerOptions` wins over `env` and `env` defaults to `getProcessEnv()`.
 ### kev-local
 
 Kev 1.0 speaks the TypeSafe System One wire unchanged, so `kev-local` is that provider pointed at a
-server you run — or, opt-in, at one this library owns.
+server you run — or, opt-in, at one this library owns. Kev requests use uncompressed JSON,
+including large request bodies.
 
 ```bash
 # run it yourself (the default assumption; the production shape is launchd/systemd)
