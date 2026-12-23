@@ -103,6 +103,23 @@ describe('HedgePhrasesEvaluator', () => {
         const dir = await tempProject({ 'docs/a.md': 'the gate exited 0\n' });
         expect((await evaluate(makeRule({ phrases: ['it may'] }), dir)).findings).toEqual([]);
     });
+
+    test('discloses an oversized in-scope file at info severity', async () => {
+        const content = `${'x'.repeat(2_000_001)}\nit may be stale\n`;
+        const dir = await tempProject({ 'docs/huge.md': content });
+        const result = await evaluate(makeRule({ phrases: ['it may'] }), dir);
+        expect(result.findings).toHaveLength(1);
+        expect(result.findings[0]).toMatchObject({
+            ruleId: 'no-hedged-claims',
+            severity: 'info',
+            filePath: 'docs/huge.md',
+            code: 'scan:oversized',
+        });
+        expect(result.findings[0]?.kind).toBeUndefined();
+        expect(result.findings[0]?.line).toBeUndefined();
+        expect(result.findings[0]?.message).toContain(String(content.length));
+        expect(result.findings[0]?.message).toContain('2000000');
+    });
 });
 
 describe('hedge-phrases through the engine', () => {

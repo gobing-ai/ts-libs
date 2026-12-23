@@ -192,4 +192,48 @@ describe('ImportBoundaryEvaluator', () => {
             expect(paths).toEqual(['apps/a/src/x.ts', 'apps/b/src/y.ts']);
         });
     });
+
+    test('discloses an oversized in-scope file once at info severity', async () => {
+        await withTmpDir(async (dir) => {
+            mkdirSync(join(dir, 'src'), { recursive: true });
+            const content = `${'x'.repeat(2_000_001)}\nimport { db } from '@internal/db';\n`;
+            writeFileSync(join(dir, 'src', 'huge.ts'), content);
+            const evaluator = new ImportBoundaryEvaluator();
+            // Two boundaries select the same file: reported once, not once per boundary.
+            const rule = makeRule({
+                boundaries: [
+                    { scope: 'src/**/*.ts', exclude: ['**/tests/**'], forbidden: ['@internal/db'] },
+                    {
+                        scope: 'src/**',
+                        exclude: ['**/tests/**'],
+                        forbidden: [{ pattern: 'legacy-api', mode: 'usage' }],
+                    },
+                ],
+            });
+            const result = await evaluator.evaluate(rule, makeContext(dir, rule));
+            expect(result.findings).toHaveLength(1);
+            expect(result.findings[0]).toMatchObject({
+                severity: 'info',
+                filePath: 'src/huge.ts',
+                code: 'scan:oversized',
+            });
+            expect(result.findings[0]?.kind).toBeUndefined();
+            expect(result.findings[0]?.line).toBeUndefined();
+            expect(result.findings[0]?.message).toContain(String(content.length));
+            expect(result.findings[0]?.message).toContain('2000000');
+        });
+    });
+
+    test('does not report an oversized file outside every boundary scope', async () => {
+        await withTmpDir(async (dir) => {
+            mkdirSync(join(dir, 'packages', 'domain', 'src'), { recursive: true });
+            writeFileSync(join(dir, 'packages', 'domain', 'src', 'huge.ts'), `${'x'.repeat(2_000_001)}\n`);
+            const evaluator = new ImportBoundaryEvaluator();
+            const rule = makeRule({
+                boundaries: [{ scope: 'apps/**/*.ts', forbidden: ['@internal/db'] }],
+            });
+            const result = await evaluator.evaluate(rule, makeContext(dir, rule));
+            expect(result.findings).toEqual([]);
+        });
+    });
 });

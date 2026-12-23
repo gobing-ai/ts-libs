@@ -35,7 +35,7 @@ describe('scanFiles', () => {
 
     test('loose mode: include accepts bare fragments, matches substrings or suffix', async () => {
         const dir = await tempDir();
-        const scanned = await scanFiles({
+        const { files: scanned } = await scanFiles({
             workdir: dir,
             include: ['.ts'],
             matchMode: 'loose',
@@ -49,7 +49,7 @@ describe('scanFiles', () => {
 
     test('glob mode: include is anchored, not loose-substring', async () => {
         const dir = await tempDir();
-        const scanned = await scanFiles({
+        const { files: scanned } = await scanFiles({
             workdir: dir,
             include: ['src/**'],
             exclude: ['src/doc.*'],
@@ -61,24 +61,24 @@ describe('scanFiles', () => {
 
     test('returns file content paired with each in-scope path', async () => {
         const dir = await tempDir();
-        const scanned = await scanFiles({
+        const { files } = await scanFiles({
             workdir: dir,
             include: ['src/app.ts'],
             matchMode: 'glob',
         });
-        expect(scanned).toHaveLength(1);
-        expect(scanned[0]?.file).toBe('src/app.ts');
-        expect(scanned[0]?.content).toBe('export const x = 1;');
+        expect(files).toHaveLength(1);
+        expect(files[0]?.file).toBe('src/app.ts');
+        expect(files[0]?.content).toBe('export const x = 1;');
     });
 
     test('no include + no exclude yields all non-excluded files', async () => {
         const dir = await tempDir();
-        const scanned = await scanFiles({ workdir: dir, matchMode: 'glob' });
+        const { files: scanned } = await scanFiles({ workdir: dir, matchMode: 'glob' });
         const files = scanned.map((s) => s.file).sort();
         expect(files).toEqual(['src/app.ts', 'src/doc.md', 'vendor/lib.js']);
     });
 
-    test('skips files larger than the documented size cap without buffering them (0060 R15)', async () => {
+    test('returns oversized files in skipped instead of buffering them (0060 R15 / 1694 R1)', async () => {
         const dir = join(tmpdir(), `ts-libs-scanfiles-cap-${Date.now()}`);
         await mkdir(dir, { recursive: true });
         try {
@@ -86,10 +86,10 @@ describe('scanFiles', () => {
             // > 2 MiB — must be skipped, not loaded into memory.
             await writeFile(join(dir, 'huge.ts'), 'x'.repeat(2_000_001));
 
-            const scanned = await scanFiles({ workdir: dir, include: ['.ts'], matchMode: 'loose' });
-            const files = scanned.map((s) => s.file).sort();
-            expect(files).toEqual(['small.ts']);
-            expect(scanned[0]?.content).toBe('export const ok = 1;');
+            const { files, skipped } = await scanFiles({ workdir: dir, include: ['.ts'], matchMode: 'loose' });
+            expect(files.map((s) => s.file)).toEqual(['small.ts']);
+            expect(files[0]?.content).toBe('export const ok = 1;');
+            expect(skipped).toEqual([{ file: 'huge.ts', size: 2_000_001 }]);
         } finally {
             await rm(dir, { recursive: true, force: true });
         }

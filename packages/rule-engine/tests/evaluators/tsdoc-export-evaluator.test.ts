@@ -205,4 +205,21 @@ describe('TsdocExportEvaluator', () => {
         expect(result.findings).toHaveLength(1);
         expect(result.findings[0]?.message).toContain('"afterConst"');
     });
+
+    test('discloses an oversized in-scope file at info severity', async () => {
+        const content = `export const huge = 1;\n${'x'.repeat(2_000_001)}\n`;
+        const dir = await tempProject({ 'src/huge.ts': content });
+        const rule = makeRule({ include: ['**/*.ts'] });
+        const result = await new TsdocExportEvaluator().evaluate(rule, { workdir: dir, rule });
+        expect(result.findings).toHaveLength(1);
+        expect(result.findings[0]).toMatchObject({
+            severity: 'info',
+            filePath: 'src/huge.ts',
+            code: 'scan:oversized',
+        });
+        expect(result.findings[0]?.kind).toBeUndefined();
+        expect(result.findings[0]?.line).toBeUndefined();
+        expect(result.findings[0]?.message).toContain(String(content.length));
+        expect(result.findings[0]?.message).toContain('2000000');
+    });
 });

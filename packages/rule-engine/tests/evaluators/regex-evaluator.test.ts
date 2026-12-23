@@ -64,4 +64,29 @@ describe('RegexEvaluator', () => {
             rmSync(tmpDir, { recursive: true, force: true });
         }
     });
+
+    test('discloses an oversized in-scope file at info severity without failing the rule', async () => {
+        const evaluator = new RegexEvaluator();
+        const tmpDir = join('/tmp', `rule-engine-oversized-${Date.now()}`);
+        mkdirSync(join(tmpDir, 'src'), { recursive: true });
+        const content = `${'x'.repeat(2_000_001)}\nstill matches test\n`;
+        try {
+            writeFileSync(join(tmpDir, 'src', 'huge.ts'), content);
+            const rule = makeRule({ pattern: 'test' });
+            const result = await evaluator.evaluate(rule, { workdir: tmpDir, rule });
+            expect(result.findings).toHaveLength(1);
+            expect(result.findings[0]).toMatchObject({
+                ruleId: 'test-rule',
+                severity: 'info',
+                filePath: 'src/huge.ts',
+                code: 'scan:oversized',
+            });
+            expect(result.findings[0]?.kind).toBeUndefined();
+            expect(result.findings[0]?.line).toBeUndefined();
+            expect(result.findings[0]?.message).toContain(String(content.length));
+            expect(result.findings[0]?.message).toContain('2000000');
+        } finally {
+            rmSync(tmpDir, { recursive: true, force: true });
+        }
+    });
 });

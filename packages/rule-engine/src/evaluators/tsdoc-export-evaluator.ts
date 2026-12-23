@@ -7,6 +7,7 @@ import {
     type RuleEvaluator,
 } from '../types';
 import { scanFiles } from './file-utils';
+import { oversizedFileFindings } from './oversized-file-findings';
 
 /** Export kinds this evaluator can check for a preceding JSDoc block. */
 const VALID_KINDS = ['function', 'class', 'type', 'const', 'enum', 'interface'] as const;
@@ -56,9 +57,15 @@ export class TsdocExportEvaluator implements RuleEvaluator {
         // Single, strict glob scoping — collapses the previous double-scoping (loose
         // discoverFiles prefilter + per-file matchesGlob) into one pass.
         const fs = context.fileSystem ?? createNodeFileSystem();
-        const files = await scanFiles({ workdir: context.workdir, include, exclude, matchMode: 'glob', fs });
+        const { files, skipped } = await scanFiles({
+            workdir: context.workdir,
+            include,
+            exclude,
+            matchMode: 'glob',
+            fs,
+        });
 
-        const findings = [];
+        const findings = oversizedFileFindings(rule, skipped, { severity: 'info' });
         for (const { file, content } of files) {
             const lines = content.split('\n');
             for (const site of findExports(lines, requested)) {

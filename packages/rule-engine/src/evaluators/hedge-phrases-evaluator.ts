@@ -8,6 +8,7 @@ import {
 } from '../types';
 import { stringArray } from './config-access';
 import { scanFiles } from './file-discovery';
+import { oversizedFileFindings } from './oversized-file-findings';
 
 /** Evaluator config shape extracted from `rule.evaluator.config`. */
 interface HedgePhrasesConfig {
@@ -50,7 +51,7 @@ export class HedgePhrasesEvaluator implements RuleEvaluator {
         const caseSensitive = config.caseSensitive === true;
         const wholeWord = config.wholeWord !== false;
         const matchers = phrases.map((phrase) => ({ phrase, pattern: toPattern(phrase, caseSensitive, wholeWord) }));
-        const files = await scanFiles({
+        const { files, skipped } = await scanFiles({
             workdir: context.workdir,
             include: rule.include,
             exclude: rule.exclude,
@@ -58,7 +59,7 @@ export class HedgePhrasesEvaluator implements RuleEvaluator {
             ...(context.fileSystem !== undefined ? { fs: context.fileSystem } : {}),
         });
 
-        const findings: ConstraintFinding[] = [];
+        const findings: ConstraintFinding[] = oversizedFileFindings(rule, skipped, { severity: 'info' });
         for (const { file, content } of files) {
             const lines = content.split('\n');
             for (const { phrase, pattern } of matchers) {

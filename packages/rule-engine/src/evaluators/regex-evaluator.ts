@@ -7,6 +7,7 @@ import {
     type RuleEvaluator,
 } from '../types';
 import { configString, parseInlineFlags, scanFiles } from './file-utils';
+import { oversizedFileFindings } from './oversized-file-findings';
 
 /**
  * Evaluates whether source files match or avoid a regex pattern.
@@ -33,14 +34,14 @@ export class RegexEvaluator implements RuleEvaluator {
         const mode = configString(config, 'mode', 'forbid');
         const regex = new RegExp(pattern, flags);
         const fs = context.fileSystem ?? createNodeFileSystem();
-        const files = await scanFiles({
+        const { files, skipped } = await scanFiles({
             workdir: context.workdir,
             include: rule.include,
             exclude: rule.exclude,
             matchMode: 'loose',
             fs,
         });
-        const findings = [];
+        const findings = oversizedFileFindings(rule, skipped, { severity: 'info' });
 
         for (const { file, content } of files) {
             if (mode === 'require') {

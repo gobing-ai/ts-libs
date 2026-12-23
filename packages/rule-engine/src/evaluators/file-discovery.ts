@@ -60,12 +60,28 @@ export interface ScannedFile {
     readonly content: string;
 }
 
+/** A discovered in-scope file skipped for exceeding {@link MAX_SCANNED_FILE_BYTES}. */
+export interface SkippedFile {
+    /** Workdir-relative path. */
+    readonly file: string;
+    /** File size in bytes. */
+    readonly size: number;
+}
+
+/** Result of {@link scanFiles}: readable files paired with contents, and files skipped for size. */
+export interface ScanResult {
+    /** In-scope files at or under the cap, paired with their contents. */
+    readonly files: ScannedFile[];
+    /** In-scope files over the cap, by path and size; never buffered. */
+    readonly skipped: SkippedFile[];
+}
+
 /**
  * Per-file byte cap for {@link scanFiles} (task 0060 R15). Larger files are skipped
  * with no content buffer so a single oversized artifact cannot balloon memory while
  * a rule corpus is assembled; evaluators still see every smaller file unchanged.
  */
-const MAX_SCANNED_FILE_BYTES = 2_000_000;
+export const MAX_SCANNED_FILE_BYTES = 2_000_000;
 
 /** How `scanFiles` matches `include` / `exclude` against discovered paths. */
 export type ScanMatchMode = 'loose' | 'glob';
@@ -99,22 +115,27 @@ export interface ScanFilesOptions {
  *
  * Scope is a parameter, not assumed one-per-rule: callers that scan under several
  * scopes (e.g. import boundaries) pass no `include` here and apply their own globs to
- * the returned paths.
+ * the returned paths. Each skipped file is returned in `skipped` with its size so
+ * evaluators can report the bytes they never read.
  */
-export async function scanFiles(options: ScanFilesOptions): Promise<ScannedFile[]> {
+export async function scanFiles(options: ScanFilesOptions): Promise<ScanResult> {
     const fs = options.fs ?? createNodeFileSystem();
     const files =
         options.matchMode === 'loose'
             ? await discoverFiles({ workdir: options.workdir, include: options.include, exclude: options.exclude, fs })
             : await discoverFilesByGlob(options.workdir, options.include, options.exclude, fs);
     const scanned: ScannedFile[] = [];
+    const skipped: SkippedFile[] = [];
     for (const file of files) {
         // Skip oversized files instead of buffering them (task 0060 R15).
         const stat = await fs.stat(resolvePath(options.workdir, file));
-        if (stat !== null && stat.size > MAX_SCANNED_FILE_BYTES) continue;
+        if (stat !== null && stat.size > MAX_SCANNED_FILE_BYTES) {
+            skipped.push({ file, size: stat.size });
+            continue;
+        }
         scanned.push({ file, content: await readWorkdirFile(options.workdir, file, fs) });
     }
-    return scanned;
+    return { files: scanned, skipped };
 }
 
 /** Discover files then filter with anchored globs (strict mode for {@link scanFiles}). */

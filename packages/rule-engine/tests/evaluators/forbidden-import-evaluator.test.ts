@@ -91,4 +91,53 @@ describe('ForbiddenImportEvaluator', () => {
             'requires string[] config "scope.include"',
         );
     });
+
+    test('simple config: discloses an oversized in-scope file at info severity', async () => {
+        const dir = join('/tmp', `rule-engine-oversized-simple-${Date.now()}`);
+        mkdirSync(join(dir, 'src'), { recursive: true });
+        const content = `${'x'.repeat(2_000_001)}\nimport { x } from 'lodash';\n`;
+        try {
+            writeFileSync(join(dir, 'src', 'huge.ts'), content);
+            const rule = makeRule({ patterns: ['lodash'] });
+            const result = await new ForbiddenImportEvaluator().evaluate(rule, { workdir: dir, rule });
+            expect(result.findings).toHaveLength(1);
+            expect(result.findings[0]).toMatchObject({
+                severity: 'info',
+                filePath: 'src/huge.ts',
+                code: 'scan:oversized',
+            });
+            expect(result.findings[0]?.kind).toBeUndefined();
+            expect(result.findings[0]?.line).toBeUndefined();
+            expect(result.findings[0]?.message).toContain(String(content.length));
+            expect(result.findings[0]?.message).toContain('2000000');
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test('structured config: discloses an oversized in-scope file at info severity', async () => {
+        const dir = join('/tmp', `rule-engine-oversized-structured-${Date.now()}`);
+        mkdirSync(join(dir, 'src'), { recursive: true });
+        const content = `${'x'.repeat(2_000_001)}\nimport { x } from '@internal/db';\n`;
+        try {
+            writeFileSync(join(dir, 'src', 'huge.ts'), content);
+            const rule = makeRule({
+                forbidden: [{ specifier: '@internal/db' }],
+                scope: { include: ['src/**/*.ts'] },
+            });
+            const result = await new ForbiddenImportEvaluator().evaluate(rule, { workdir: dir, rule });
+            expect(result.findings).toHaveLength(1);
+            expect(result.findings[0]).toMatchObject({
+                severity: 'info',
+                filePath: 'src/huge.ts',
+                code: 'scan:oversized',
+            });
+            expect(result.findings[0]?.kind).toBeUndefined();
+            expect(result.findings[0]?.line).toBeUndefined();
+            expect(result.findings[0]?.message).toContain(String(content.length));
+            expect(result.findings[0]?.message).toContain('2000000');
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
 });

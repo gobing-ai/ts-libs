@@ -393,6 +393,27 @@ A finding reads `uncertainty phrases detected: it may` and carries the first mat
 Enable it only where evidence prose must stay factual — design docs may legitimately hedge.
 Bundled as `rules/quality/no-hedged-claims.yaml` (shipped disabled).
 
+### Oversized files and `scan:oversized`
+
+Content-scanning evaluators read files through `scanFiles`, which skips any file over
+**2,000,000 bytes** — the per-file memory bound (task 0060 R15) — without buffering it.
+A skipped file is never silent: each content evaluator reports every skipped in-scope file
+once as a `scan:oversized` finding with the file path, no `line`, and a message naming the
+file size and the cap.
+
+| Evaluator | Finding |
+| --- | --- |
+| `secrets-scanner` | Rule severity with `kind: 'error'` — the rule claims absence, so an unread file fails the evaluation and consumers exit non-zero. |
+| `regex`, `hedge-phrases`, `tsdoc-export`, `forbidden-import`, `import-boundary` | Severity `info` — discloses the skipped file without failing the run. |
+
+`import-boundary` walks all files and reports a skipped file only when a boundary scope
+selects it, once per file. The 2,000,000-byte cap, evaluator configuration, finding schema
+and results for files under the cap are unchanged.
+
+**Compatibility:** a project whose secrets rule covers an oversized file starts failing
+until it excludes or shrinks the file. Add the generated artifact to the rule's `exclude`
+(e.g. a bundled CLI file) or shrink it below the cap.
+
 ### Common Evaluator Examples
 
 Regex forbid:

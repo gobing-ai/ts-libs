@@ -7,6 +7,7 @@ import {
     type RuleEvaluator,
 } from '../types';
 import { configArray, escapeRegExp, scanFiles, stringArray } from './file-utils';
+import { oversizedFileFindings } from './oversized-file-findings';
 
 /** A forbidden entry: either an exact import specifier or a raw source pattern. */
 type ForbiddenEntry =
@@ -57,14 +58,14 @@ export class ForbiddenImportEvaluator implements RuleEvaluator {
     ): Promise<RuleEvaluationResult> {
         const forbidden = configArray(config, 'patterns', undefined, { evaluator: 'forbidden-import' });
         const fs = context.fileSystem ?? createNodeFileSystem();
-        const files = await scanFiles({
+        const { files, skipped } = await scanFiles({
             workdir: context.workdir,
             include: rule.include ?? ['.ts', '.tsx', '.js', '.jsx'],
             exclude: rule.exclude,
             matchMode: 'loose',
             fs,
         });
-        const findings = [];
+        const findings = oversizedFileFindings(rule, skipped, { severity: 'info' });
         for (const { file, content } of files) {
             const lines = content.split('\n');
             for (const [index, line] of lines.entries()) {
@@ -100,8 +101,14 @@ export class ForbiddenImportEvaluator implements RuleEvaluator {
         const fs = context.fileSystem ?? createNodeFileSystem();
 
         // Anchored `**`-glob scoping: scanFiles' 'glob' mode applies matchesGlob precisely.
-        const files = await scanFiles({ workdir: context.workdir, include, exclude, matchMode: 'glob', fs });
-        const findings = [];
+        const { files, skipped } = await scanFiles({
+            workdir: context.workdir,
+            include,
+            exclude,
+            matchMode: 'glob',
+            fs,
+        });
+        const findings = oversizedFileFindings(rule, skipped, { severity: 'info' });
         for (const { file, content } of files) {
             const lines = content.split('\n');
             for (const [index, line] of lines.entries()) {

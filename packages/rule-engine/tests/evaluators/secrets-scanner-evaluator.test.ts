@@ -97,3 +97,39 @@ describe('SecretsScannerEvaluator password category', () => {
         });
     }
 });
+
+describe('SecretsScannerEvaluator oversized files', () => {
+    test('reports a token in an oversized file as a kind error finding instead of passing it silently', async () => {
+        const tmpDir = join(
+            '/tmp',
+            `rule-engine-secrets-oversized-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        );
+        mkdirSync(tmpDir, { recursive: true });
+        const token = ['sk', '-', 'A'.repeat(25)].join('');
+        const content = `${'x'.repeat(2_000_001)}\n${token}\n`;
+        try {
+            writeFileSync(join(tmpDir, 'huge.txt'), content);
+            const evaluator = new SecretsScannerEvaluator();
+            const ctx = makeContext(tmpDir);
+            const result = await evaluator.evaluate(ctx.rule, ctx);
+            expect(result.findings).toHaveLength(1);
+            expect(result.findings[0]).toMatchObject({
+                ruleId: 'test-rule',
+                severity: 'error',
+                kind: 'error',
+                filePath: 'huge.txt',
+                code: 'scan:oversized',
+            });
+            expect(result.findings[0]?.line).toBeUndefined();
+            expect(result.findings[0]?.message).toContain(String(content.length));
+            expect(result.findings[0]?.message).toContain('2000000');
+
+            // At rule severity, not a fixed error: a warning rule yields a warning finding.
+            const warningRule = { ...ctx.rule, severity: 'warning' as const };
+            const warningResult = await evaluator.evaluate(warningRule, { workdir: tmpDir, rule: warningRule });
+            expect(warningResult.findings[0]).toMatchObject({ severity: 'warning', kind: 'error' });
+        } finally {
+            rmSync(tmpDir, { recursive: true, force: true });
+        }
+    });
+});

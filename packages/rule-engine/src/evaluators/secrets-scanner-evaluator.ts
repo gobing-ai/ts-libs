@@ -7,6 +7,7 @@ import {
     type RuleEvaluator,
 } from '../types';
 import { parseInlineFlags, scanFiles, stringArray } from './file-utils';
+import { oversizedFileFindings } from './oversized-file-findings';
 
 /** Built-in secret category names. */
 export type SecretsCategory = 'api-key' | 'private-key' | 'password' | 'token' | 'connection-string';
@@ -63,9 +64,15 @@ export class SecretsScannerEvaluator implements RuleEvaluator {
         const include = stringArray(scope?.include) ?? rule.include;
         const exclude = stringArray(scope?.exclude) ?? rule.exclude;
         const fs = context.fileSystem ?? createNodeFileSystem();
-        const files = await scanFiles({ workdir: context.workdir, include, exclude, matchMode: 'loose', fs });
+        const { files, skipped } = await scanFiles({
+            workdir: context.workdir,
+            include,
+            exclude,
+            matchMode: 'loose',
+            fs,
+        });
 
-        const findings = [];
+        const findings = oversizedFileFindings(rule, skipped, { severity: rule.severity, kind: 'error' });
         for (const { file, content } of files) {
             const lines = content.split('\n');
             for (const [index, line] of lines.entries()) {

@@ -22,12 +22,15 @@ export {
 export {
     DEFAULT_EXCLUDES,
     discoverFiles,
+    MAX_SCANNED_FILE_BYTES,
     readWorkdirFile,
     relativeParent,
     relativeToWorkdir,
     type ScanFilesOptions,
     type ScanMatchMode,
     type ScannedFile,
+    type ScanResult,
+    type SkippedFile,
     type SourceDiscoveryOptions,
     scanFiles,
 } from './file-discovery';
