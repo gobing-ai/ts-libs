@@ -8,6 +8,13 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-23
+
+### Fixed
+
+- fix(rule-engine): content-scanning evaluators report a `scan:oversized` finding with the file path and size when `scanFiles` skips an in-scope file over the 2,000,000-byte cap, at rule severity with `kind: 'error'` for `secrets-scanner` and at `info` severity for the other evaluators (33fff9ec).
+  <!-- src: packages/rule-engine/src/evaluators/file-discovery.ts:133, packages/rule-engine/src/evaluators/oversized-file-findings.ts:40, packages/rule-engine/src/evaluators/oversized-file-findings.ts:44, packages/rule-engine/src/evaluators/secrets-scanner-evaluator.ts:75 · confidence: HIGH -->
+
 ## [0.9.6] - 2026-12-19
 
 ### Added
