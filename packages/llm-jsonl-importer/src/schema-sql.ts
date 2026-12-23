@@ -4,7 +4,7 @@
  * Guaranteed to match the package version; a bump-or-fail test enforces that
  * any modification to HISTORY_IMPORT_SCHEMA_SQL must be accompanied by a version bump.
  */
-export const HISTORY_IMPORT_SCHEMA_VERSION = '0.9.8';
+export const HISTORY_IMPORT_SCHEMA_VERSION = '0.9.9';
 
 /**
  * DDL string that creates the history import checkpoint, ledger, and typed contract tables.
@@ -96,10 +96,14 @@ CREATE INDEX IF NOT EXISTS idx_history_message_ts
     ON history_message(ts);
 CREATE INDEX IF NOT EXISTS idx_history_tool_call_session
     ON history_tool_call(source, session_id, seq);
-CREATE INDEX IF NOT EXISTS idx_history_tool_call_tool_name
-    ON history_tool_call(tool_name);
-CREATE INDEX IF NOT EXISTS idx_history_tool_call_message_hash
-    ON history_tool_call(message_hash);
+-- Composite indexes serve every lookup their leading column alone would, so the
+-- single-column pair shipped through 0.9.8 is dropped. Indexes only, no rows change.
+CREATE INDEX IF NOT EXISTS idx_history_tool_call_msg_tool
+    ON history_tool_call (message_hash, tool_name);
+CREATE INDEX IF NOT EXISTS idx_history_tool_call_tool_msg
+    ON history_tool_call (tool_name, message_hash);
+DROP INDEX IF EXISTS idx_history_tool_call_tool_name;
+DROP INDEX IF EXISTS idx_history_tool_call_message_hash;
 
 CREATE TABLE IF NOT EXISTS history_skill_call (
     record_hash     TEXT PRIMARY KEY,

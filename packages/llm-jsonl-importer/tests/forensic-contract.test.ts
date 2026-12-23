@@ -52,7 +52,42 @@ describe('R3 typed schema + typed insert', () => {
         expect(HISTORY_IMPORT_SCHEMA_SQL).toContain('CREATE TABLE IF NOT EXISTS history_message');
         expect(HISTORY_IMPORT_SCHEMA_SQL).toContain('CREATE TABLE IF NOT EXISTS history_tool_call');
         expect(HISTORY_IMPORT_SCHEMA_SQL).toContain('tool_name');
-        expect(HISTORY_IMPORT_SCHEMA_SQL).toContain('idx_history_tool_call_tool_name');
+    });
+
+    test('replaces the single-column tool-call indexes with covering ones and keeps every row', async () => {
+        // A database last touched by <= 0.9.8.
+        await db.exec('DROP INDEX IF EXISTS idx_history_tool_call_msg_tool');
+        await db.exec('DROP INDEX IF EXISTS idx_history_tool_call_tool_msg');
+        await db.exec('CREATE INDEX IF NOT EXISTS idx_history_tool_call_tool_name ON history_tool_call(tool_name)');
+        await db.exec(
+            'CREATE INDEX IF NOT EXISTS idx_history_tool_call_message_hash ON history_tool_call(message_hash)',
+        );
+        await db.exec(`INSERT INTO history_tool_call
+            (record_hash, message_hash, source, source_file, source_line, session_id, seq, tool_name, status, imported_at)
+            VALUES ('r1', 'm1', 'pi', 'f', 1, 's', 1, 'bash', 'ok', 't')`);
+        const before = await db.queryAll('SELECT * FROM history_tool_call');
+
+        await applyHistoryImportSchema(db);
+        await applyHistoryImportSchema(db);
+
+        expect(await db.queryAll('SELECT * FROM history_tool_call')).toEqual(before);
+        const indexes = await db.queryAll<{ name: string }>(
+            "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='history_tool_call' AND sql IS NOT NULL ORDER BY name",
+        );
+        expect(indexes.map((row) => row.name)).toEqual([
+            'idx_history_tool_call_msg_tool',
+            'idx_history_tool_call_session',
+            'idx_history_tool_call_tool_msg',
+        ]);
+        for (const [column, index] of [
+            ['message_hash', 'idx_history_tool_call_msg_tool'],
+            ['tool_name', 'idx_history_tool_call_tool_msg'],
+        ]) {
+            const plan = await db.queryAll<{ detail: string }>(
+                `EXPLAIN QUERY PLAN SELECT * FROM history_tool_call WHERE ${column} = 'x'`,
+            );
+            expect(plan[0]?.detail).toContain(`USING INDEX ${index} (${column}=?)`);
+        }
     });
 
     test('applyHistoryImportSchema creates contract tables', async () => {
