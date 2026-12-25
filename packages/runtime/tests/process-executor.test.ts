@@ -363,6 +363,46 @@ describe('NodeProcessExecutor', () => {
             removeEnvVar(sentinel);
         }
     });
+    test('run envMode replace drops the parent environment', async () => {
+        // Echo only the sentinel: dumping the child env would print real credentials on failure.
+        const sentinel = `RUNTIME_REPLACE_SENTINEL_${Date.now()}`;
+        setEnvVar(sentinel, 'parent-survives');
+        try {
+            const result = await new NodeProcessExecutor().run({
+                command: '/bin/sh',
+                args: ['-c', `echo "SENTINEL=${'$'}${sentinel}"; echo "MINIMAL=${'$'}{SPUR_RUN_ID}"`],
+                env: { SPUR_RUN_ID: 'run-replace-1' },
+                envMode: 'replace',
+            });
+
+            expect(result.exitCode).toBe(0);
+            expect(result.stdout).toBe('SENTINEL=\nMINIMAL=run-replace-1');
+        } finally {
+            removeEnvVar(sentinel);
+        }
+    });
+    test('envMode replace without env never falls back to the parent environment', async () => {
+        const sentinel = `RUNTIME_REPLACE_SENTINEL_${Date.now()}`;
+        setEnvVar(sentinel, 'parent-survives');
+        try {
+            const executor = new NodeProcessExecutor();
+            const options = {
+                command: '/bin/sh',
+                args: ['-c', `echo "SENTINEL=${'$'}${sentinel}"`],
+                envMode: 'replace' as const,
+            };
+            const result = await executor.run(options);
+            const proc = executor.runStreaming(options);
+            const stdout = await readStreamText(proc.stdout);
+
+            expect(result.exitCode).toBe(0);
+            expect(await proc.exited).toBe(0);
+            expect(result.stdout).toBe('SENTINEL=');
+            expect(stdout.trim()).toBe('SENTINEL=');
+        } finally {
+            removeEnvVar(sentinel);
+        }
+    });
     test('runStreaming emits process events and opens a spawn span', async () => {
         const { events, sink } = recordEvents();
         const { spans, tracer } = recordTracer();

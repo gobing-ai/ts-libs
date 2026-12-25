@@ -316,6 +316,7 @@ export class NodeProcessExecutor implements ProcessExecutor {
         const execaOptions = buildExecaOptions({
             cwd: options.cwd ?? this.config.paths?.cwd,
             env: options.env,
+            envMode: options.envMode,
             timeout: typeof deadline === 'number' ? deadline : undefined,
             maxOutput: options.maxOutput ?? this.config.defaultMaxOutput,
             rejectOnError: options.rejectOnError ?? false,
@@ -464,7 +465,9 @@ export class NodeProcessExecutor implements ProcessExecutor {
                 stdout: 'pipe',
                 stderr: 'pipe',
                 ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
-                ...(options.env !== undefined ? { env: resolveChildEnv(options.env, options.envMode) } : {}),
+                ...(options.env !== undefined || options.envMode === 'replace'
+                    ? { env: resolveChildEnv(options.env ?? {}, options.envMode) }
+                    : {}),
             });
             const pipe = new BunPipeProcess(subprocess);
             if (pipe.pid !== null) {
@@ -784,6 +787,7 @@ export class BunPipeProcessSpawner {
 function buildExecaOptions(opts: {
     cwd: string | undefined;
     env: Record<string, string> | undefined;
+    envMode: 'merge' | 'replace' | undefined;
     timeout: number | undefined;
     maxOutput: number | undefined;
     rejectOnError: boolean;
@@ -807,7 +811,12 @@ function buildExecaOptions(opts: {
               ? { stdout: ['inherit', 'pipe'] as const, stderr: ['inherit', 'pipe'] as const }
               : { all: true }),
         ...(opts.cwd !== undefined ? { cwd: opts.cwd } : {}),
-        ...(opts.env !== undefined ? { env: opts.env } : {}),
+        // `replace` without an env means an empty child env, never the parent's.
+        ...(opts.envMode === 'replace'
+            ? { env: opts.env ?? {}, extendEnv: false }
+            : opts.env !== undefined
+              ? { env: opts.env }
+              : {}),
         ...(opts.timeout !== undefined && !opts.groupOwned ? { timeout: opts.timeout } : {}),
         ...(opts.maxOutput !== undefined ? { maxBuffer: opts.maxOutput } : {}),
         // Group-owned runs make the child lead a distinct process group so negative-pid

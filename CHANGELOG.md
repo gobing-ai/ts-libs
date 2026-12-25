@@ -8,6 +8,10 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+### Fixed
+
+- fix(runtime): `NodeProcessExecutor.run` honors `envMode: 'replace'`; it previously passed the full parent environment to the child. `run` and `runStreaming` now give the child an empty environment when `replace` is set without `env`.
+
 ### Changed
 
 - perf(llm-jsonl-importer): `history_tool_call` is indexed by `(message_hash, tool_name)` and `(tool_name, message_hash)`; the single-column `idx_history_tool_call_message_hash` and `idx_history_tool_call_tool_name` they supersede are dropped the next time the import schema is applied. No history rows change (schema 0.9.9).
