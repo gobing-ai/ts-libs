@@ -10,6 +10,7 @@ export {
     atomicWriteJson,
     createLogStream,
     ensureDirForFile,
+    isMissingPathError,
     readJsonFile,
     walkDir,
     writeJsonFile,

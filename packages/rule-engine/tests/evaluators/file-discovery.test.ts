@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createNodeFileSystem } from '@gobing-ai/ts-runtime';
 import { relativeParent, scanFiles } from '../../src/evaluators/file-discovery';
 
 describe('relativeParent', () => {
@@ -93,5 +94,21 @@ describe('scanFiles', () => {
         } finally {
             await rm(dir, { recursive: true, force: true });
         }
+    });
+
+    test('a file deleted between discovery and read is skipped; other read errors still fail', async () => {
+        const dir = await tempDir();
+        const real = createNodeFileSystem(dir);
+        const failing = (code: string) =>
+            ({
+                ...real,
+                readFile: (path: string) => {
+                    if (path.endsWith('app.ts')) throw Object.assign(new Error(`${code}: app.ts`), { code });
+                    return real.readFile(path);
+                },
+            }) as typeof real;
+        const { files } = await scanFiles({ workdir: dir, matchMode: 'glob', fs: failing('ENOENT') });
+        expect(files.map((f) => f.file).sort()).toEqual(['src/doc.md', 'vendor/lib.js']);
+        await expect(scanFiles({ workdir: dir, matchMode: 'glob', fs: failing('EACCES') })).rejects.toThrow('EACCES');
     });
 });

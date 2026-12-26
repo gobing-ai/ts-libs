@@ -49,6 +49,11 @@ export async function writeJsonFile(
     await fs.writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+/** True when a filesystem call failed because its path does not exist. */
+export function isMissingPathError(error: unknown): boolean {
+    return error instanceof Error && (error as { code?: unknown }).code === 'ENOENT';
+}
+
 /**
  * Recursively walks a directory, returning sorted paths to all files,
  * optionally excluding entries by name.
@@ -60,6 +65,8 @@ export async function writeJsonFile(
  * rule-engine walk `$HOME/...` trees that are often symlinks into a dotfiles
  * repo. When the filesystem has no `realPath` (in-memory / CF stubs), today's
  * follow-`stat` behaviour is kept (no ambient capability).
+ *
+ * A subdirectory deleted while the walk runs is skipped; a missing start root still throws.
  */
 export async function walkDir(
     path: string,
@@ -87,7 +94,13 @@ async function walkDirInto(
         const fullPath = joinPath(path, entry);
         const entryStat = await fs.stat(fullPath);
         if (entryStat?.isDirectory()) {
-            const entryReal = fs.realPath?.(fullPath) ?? fullPath;
+            let entryReal: string;
+            try {
+                entryReal = fs.realPath?.(fullPath) ?? fullPath;
+            } catch (error) {
+                if (isMissingPathError(error)) continue;
+                throw error;
+            }
             if (visited.has(entryReal)) continue; // cycle or already-walked real dir
             if (
                 fs.realPath !== undefined &&
@@ -98,7 +111,11 @@ async function walkDirInto(
                 continue; // symlink escapes the start root
             }
             visited.add(entryReal);
-            await walkDirInto(fullPath, fs, exclude, startReal, visited, result);
+            try {
+                await walkDirInto(fullPath, fs, exclude, startReal, visited, result);
+            } catch (error) {
+                if (!isMissingPathError(error)) throw error;
+            }
         } else if (entryStat?.isFile()) {
             result.push(fullPath);
         }

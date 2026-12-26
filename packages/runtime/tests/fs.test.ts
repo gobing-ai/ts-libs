@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { realpathSync, rmSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -172,5 +173,41 @@ describe('createCfFileSystem', () => {
 
     test('ensureDir is a no-op', () => {
         expect(() => createCfFileSystem().ensureDir('/tmp/cache')).not.toThrow();
+    });
+
+    test('walkDir skips a directory that vanishes mid-walk, at any step', async () => {
+        for (const step of ['realPath', 'readDir'] as const) {
+            const root = await createTempDir();
+            const gone = join(root, 'b-gone');
+            await mkdir(gone);
+            await writeFile(join(gone, 'x.txt'), 'x');
+            await writeFile(join(root, 'a.txt'), 'a');
+            await writeFile(join(root, 'c.txt'), 'c');
+            const real = createNodeFileSystem(root);
+            const vanish = (path: string): void => {
+                if (path === gone) rmSync(gone, { recursive: true, force: true });
+            };
+            const fs = {
+                ...real,
+                [step]: (path: string) => {
+                    vanish(path);
+                    return step === 'realPath' ? realpathSync(path) : real.readDir(path);
+                },
+            } as typeof real;
+            expect(await walkDir(root, fs)).toEqual([join(root, 'a.txt'), join(root, 'c.txt')]);
+        }
+    });
+
+    test('walkDir still fails on a missing root and on errors other than a vanished directory', async () => {
+        const root = await createTempDir();
+        const real = createNodeFileSystem(root);
+        await expect(walkDir(join(root, 'absent'), real)).rejects.toThrow('ENOENT');
+        const denied = join(root, 'denied');
+        await mkdir(denied);
+        const readDir = (path: string) => {
+            if (path === denied) throw Object.assign(new Error('EACCES: denied'), { code: 'EACCES' });
+            return real.readDir(path);
+        };
+        await expect(walkDir(root, { ...real, readDir } as typeof real)).rejects.toThrow('EACCES');
     });
 });

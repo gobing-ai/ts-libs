@@ -8,6 +8,7 @@ import {
     createNodeFileSystem,
     dirnamePath,
     type FileSystem,
+    isMissingPathError,
     relativePath,
     resolvePath,
     walkDir,
@@ -133,7 +134,12 @@ export async function scanFiles(options: ScanFilesOptions): Promise<ScanResult> 
             skipped.push({ file, size: stat.size });
             continue;
         }
-        scanned.push({ file, content: await readWorkdirFile(options.workdir, file, fs) });
+        try {
+            scanned.push({ file, content: await readWorkdirFile(options.workdir, file, fs) });
+        } catch (error) {
+            // Deleted since discovery: there is nothing left to scan.
+            if (!isMissingPathError(error)) throw error;
+        }
     }
     return { files: scanned, skipped };
 }
