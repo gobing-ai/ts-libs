@@ -20,6 +20,25 @@ versioned in **lockstep** — a single version number covers every package in th
 - perf(llm-jsonl-importer): `history_tool_call` is indexed by `(message_hash, tool_name)` and `(tool_name, message_hash)`; the single-column `idx_history_tool_call_message_hash` and `idx_history_tool_call_tool_name` they supersede are dropped the next time the import schema is applied. No history rows change (schema 0.9.9).
   <!-- src: packages/llm-jsonl-importer/src/schema-sql.ts:99 · confidence: HIGH -->
 
+## [0.9.11] - 2026-12-25
+
+### Fixed
+
+- fix(runtime, rule-engine): `walkDir` skips a subdirectory, and `scanFiles` a file, that is deleted while the scan runs, instead of failing the whole scan with `ENOENT`; a missing scan root and every other error still fail (5775c42a).
+  <!-- src: packages/runtime/src/fs.ts:101, packages/rule-engine/src/evaluators/file-discovery.ts:141 · confidence: HIGH -->
+- fix(llm-jsonl-importer): pi subagent runs stored as `<run>/run-N/session.jsonl` get the session id `<run>-run-N` instead of all sharing `session`, and pi replies store the provider's `responseId` as `request_id` so a reply written to two files is counted once; rows already imported keep the old id (94a84216).
+  <!-- src: packages/llm-jsonl-importer/src/mappers.ts:2309, packages/llm-jsonl-importer/src/mappers.ts:1412 · confidence: HIGH -->
+
+### Changed
+
+- docs(CHANGELOG.md): record the runtime mid-scan skip, the pi subagent session ids and the reply `request_id` under `[Unreleased]` (dfd0864f).
+  <!-- src: CHANGELOG.md:14, CHANGELOG.md:15, CHANGELOG.md:16 · confidence: HIGH -->
+
+### Other
+
+- chore(project): the spur project config sets `agent.default` to the `coder` role instead of `pi` (85de7322).
+  <!-- src: .spur/config.yaml:32 · confidence: HIGH -->
+
 ## [0.9.10] - 2026-12-25
 
 ### Fixed
