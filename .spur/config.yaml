@@ -29,7 +29,7 @@ bootstrap:
 
 # ── Spur app section (validated by spurConfigSchema in @gobing-ai/spur-config) ──
 agent:
-  default: pi
+  default: coder # a role; executor names are rejected here
   fleet:
     enabled: false
     members:
