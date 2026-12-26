@@ -1378,12 +1378,17 @@ export function piSplit(raw: Record<string, unknown>, context?: TransformContext
     const role = piRole(msg?.role ?? raw.role ?? recordType);
     const model = s(raw.model, o(msg).model);
     const cwd = s(raw.cwd, raw.dir);
-    const usage = (msg?.usage ?? raw.usage) as Record<string, unknown> | undefined;
+    // A subagent's usage reaches the parent transcript as a summary (on the tool result, or as a
+    // `usage` record of kind `subagent`). The child's own session already counts those tokens.
+    const isChildSummary =
+        String(msg?.role ?? '').toLowerCase() === 'toolresult' || (recordType === 'usage' && raw.kind === 'subagent');
+    const usage = (isChildSummary ? undefined : (msg?.usage ?? raw.usage)) as Record<string, unknown> | undefined;
     const inputTokens = (usage?.input ?? usage?.input_tokens ?? undefined) as number | undefined;
     const outputTokens = (usage?.output ?? usage?.output_tokens ?? undefined) as number | undefined;
     const cacheRead = (usage?.cacheRead ?? usage?.cache_read_tokens ?? undefined) as number | undefined;
     const cacheWrite = (usage?.cacheWrite ?? usage?.cache_write_tokens ?? undefined) as number | undefined;
-    const costObj = (msg?.cost ?? raw.cost) as Record<string, unknown> | undefined;
+    // pi records the price of each reply in `usage.cost`; the flat-rate estimate is only a fallback.
+    const costObj = (usage?.cost ?? msg?.cost ?? raw.cost) as Record<string, unknown> | undefined;
     const costUsd = typeof costObj?.total === 'number' ? costObj.total : computeCost(inputTokens, outputTokens, model);
     const contentBlocks = msg?.content ?? raw.content;
     const durationMs = typeof msg?.duration === 'number' && Number.isFinite(msg.duration) ? msg.duration : undefined;

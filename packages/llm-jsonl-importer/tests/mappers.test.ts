@@ -308,6 +308,37 @@ describe('piSplit', () => {
         expect(entries[0]?.record.cost_usd).toBeCloseTo(0.00007, 8);
     });
 
+    test('prefers the cost pi records in usage.cost over the flat estimate, zero included', () => {
+        const cost = (total: number) =>
+            piSplit({
+                type: 'message',
+                timestamp: '2026-12-26T00:00:00.000Z',
+                message: { role: 'assistant', model: 'glm-5.3', usage: { input: 20, output: 10, cost: { total } } },
+            })[0]?.record.cost_usd;
+        expect(cost(0.0042)).toBe(0.0042);
+        expect(cost(0)).toBe(0);
+    });
+
+    test('a subagent usage summary carries no tokens or cost: the child session already counts them', () => {
+        const usage = { input: 59308, output: 12876, cacheRead: 658432, cacheWrite: 7, cost: { total: 0.0186 } };
+        const timestamp = '2026-12-26T03:38:17.271Z';
+        const summaries = [
+            { type: 'usage', kind: 'subagent', model: 'deepseek/deepseek-v4.1-flash', timestamp, usage },
+            { type: 'message', timestamp, message: { role: 'toolResult', toolName: 'subagent_wait', usage } },
+        ];
+        for (const raw of summaries) {
+            expect(piSplit(raw)[0]?.record).toMatchObject({
+                input_tokens: null,
+                output_tokens: null,
+                cache_read_tokens: null,
+                cache_write_tokens: null,
+                cost_usd: null,
+            });
+        }
+        // Any other standalone usage record is a real model call and still counts.
+        expect(piSplit({ type: 'usage', kind: 'other', timestamp, usage })[0]?.record.input_tokens).toBe(59308);
+    });
+
     test('accepts bare record (not wrapped in message)', () => {
         const entries = piSplit({
             id: 'sess',
