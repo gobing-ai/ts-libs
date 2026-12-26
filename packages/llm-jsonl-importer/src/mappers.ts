@@ -1409,6 +1409,7 @@ export function piSplit(raw: Record<string, unknown>, context?: TransformContext
             content_text: extractContentText(contentBlocks) ?? s(raw.content, raw.text, msg?.content) ?? null,
             cwd: cwd ?? null,
             provenance: 'ambient',
+            request_id: s(msg?.responseId) ?? null,
         },
     });
 
@@ -2303,6 +2304,10 @@ export function sessionIdFromSourcePath(source: string, sourceFile: string): str
 
 function sessionIdFromContext(context: TransformContext | undefined, raw: Record<string, unknown>): string {
     if (context !== undefined) {
+        // pi stores every subagent run as `<run>/run-N/session.jsonl`, so the file name alone would
+        // merge all of them into one session.
+        const subagentRun = /([^/]+)\/(run-\d+)\/session\.jsonl$/.exec(context.sourceFile);
+        if (subagentRun !== null) return `${subagentRun[1]}-${subagentRun[2]}`;
         const file = context.sourceFile.split('/').at(-1);
         if (file !== undefined) return file.replace(/\.jsonl$/, '');
     }

@@ -2241,3 +2241,29 @@ describe('1131 R1 — argsDigest fidelity', () => {
         expect(argsDigest(a)).not.toBe(argsDigest(b));
     });
 });
+
+describe('session id of pi subagent files', () => {
+    const idOf = (sourceFile: string): unknown =>
+        piSplit({ type: 'user', content: 'hi' }, { sourceFile, sourceLine: 1 } as never)[0]?.record.session_id;
+
+    test('runs stored as session.jsonl get distinct ids from their run folder', () => {
+        const parent = '/h/.pi/agent/sessions/--proj--/2026-12-25T22-34-08-232Z_01a2af57';
+        expect(idOf(`${parent}/6191e2a0/run-0/session.jsonl`)).toBe('6191e2a0-run-0');
+        expect(idOf(`${parent}/6191e2a0/run-1/session.jsonl`)).toBe('6191e2a0-run-1');
+        expect(idOf(`${parent}/7b189566/run-0/session.jsonl`)).toBe('7b189566-run-0');
+    });
+
+    test('every other file keeps its name as id', () => {
+        expect(idOf('/h/.pi/agent/sessions/--proj--/2026-12-25_01a2af57.jsonl')).toBe('2026-12-25_01a2af57');
+        expect(idOf('/h/elsewhere/session.jsonl')).toBe('session');
+    });
+
+    test('a reply copied into two files keeps the provider response id, so readers can count it once', () => {
+        const reply = { type: 'message', message: { role: 'assistant', responseId: 'resp_1', content: [] } };
+        const requestId = (raw: Record<string, unknown>, sourceFile: string): unknown =>
+            piSplit(raw, { sourceFile, sourceLine: 1 } as never)[0]?.record.request_id;
+        expect(requestId(reply, '/h/p/6191e2a0/run-0/session.jsonl')).toBe('resp_1');
+        expect(requestId(reply, '/h/p/subagent-artifacts/6191e2a0_worker_transcript.jsonl')).toBe('resp_1');
+        expect(requestId({ type: 'user', content: 'hi' }, '/h/p/a.jsonl')).toBeNull();
+    });
+});
