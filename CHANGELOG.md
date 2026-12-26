@@ -20,6 +20,18 @@ versioned in **lockstep** — a single version number covers every package in th
 - perf(llm-jsonl-importer): `history_tool_call` is indexed by `(message_hash, tool_name)` and `(tool_name, message_hash)`; the single-column `idx_history_tool_call_message_hash` and `idx_history_tool_call_tool_name` they supersede are dropped the next time the import schema is applied. No history rows change (schema 0.9.9).
   <!-- src: packages/llm-jsonl-importer/src/schema-sql.ts:99 · confidence: HIGH -->
 
+## [0.9.12] - 2026-12-26
+
+### Fixed
+
+- fix(llm-jsonl-importer): pi subagent usage summaries echoed into the parent transcript (a `usage` record of kind `subagent`, or a `toolResult` message) contribute no tokens or cost, and a recorded `usage.cost.total` takes precedence over the flat-rate estimate (3664d599).
+  <!-- src: packages/llm-jsonl-importer/src/mappers.ts:1383, packages/llm-jsonl-importer/src/mappers.ts:1391 · confidence: HIGH -->
+
+### Other
+
+- chore(project): the `coder` agent member in the spur project config uses the `claude-sonnet` executor instead of `claude` (c2aafbcd).
+  <!-- src: .spur/config.yaml:37 · confidence: HIGH -->
+
 ## [0.9.11] - 2026-12-25
 
 ### Fixed
