@@ -1527,7 +1527,8 @@ export function ompSplit(raw: Record<string, unknown>, context?: TransformContex
     const outputTokens = (usage?.output ?? usage?.output_tokens ?? undefined) as number | undefined;
     const cacheRead = (usage?.cacheRead ?? usage?.cache_read_tokens ?? undefined) as number | undefined;
     const cacheWrite = (usage?.cacheWrite ?? usage?.cache_write_tokens ?? undefined) as number | undefined;
-    const costObj = (msg?.cost ?? raw.cost) as Record<string, unknown> | undefined;
+    // Like pi, omp records the price of each reply in `usage.cost`; the flat rate is only a fallback.
+    const costObj = (usage?.cost ?? msg?.cost ?? raw.cost) as Record<string, unknown> | undefined;
     const costUsd = typeof costObj?.total === 'number' ? costObj.total : computeCost(inputTokens, outputTokens, model);
     const contentBlocks = msg?.content ?? raw.content;
     const durationMs = typeof msg?.duration === 'number' && Number.isFinite(msg.duration) ? msg.duration : undefined;

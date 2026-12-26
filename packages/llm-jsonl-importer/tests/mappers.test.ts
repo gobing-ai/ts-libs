@@ -601,6 +601,21 @@ describe('ompSplit', () => {
         expect(entries).toHaveLength(1);
     });
 
+    test('prefers the cost omp records in usage.cost over the flat estimate, zero included', () => {
+        const usage = (total: number) => ({ input: 143, output: 1024, cost: { total } });
+        const timestamp = '2026-12-26T00:00:00.000Z';
+        for (const total of [0.00053345, 0]) {
+            const reply = {
+                type: 'message',
+                timestamp,
+                message: { role: 'assistant', model: 'x', usage: usage(total) },
+            };
+            const standalone = { type: 'model_usage', timestamp, model: 'x', usage: usage(total) };
+            expect(ompSplit(reply)[0]?.record.cost_usd).toBe(total);
+            expect(ompSplit(standalone)[0]?.record.cost_usd).toBe(total);
+        }
+    });
+
     test('uses raw.cost.total when message.cost is absent', () => {
         const entries = ompSplit({
             id: 'sess',
