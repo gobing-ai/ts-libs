@@ -8,18 +8,6 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
-### Fixed
-
-- fix(runtime): `NodeProcessExecutor.run` honors `envMode: 'replace'`; it previously passed the full parent environment to the child. `run` and `runStreaming` now give the child an empty environment when `replace` is set without `env`.
-- fix(runtime, rule-engine): `walkDir` skips a subdirectory, and `scanFiles` a file, that is deleted while the scan runs, instead of failing the whole scan with `ENOENT`. A missing scan root and every other error still fail.
-- fix(llm-jsonl-importer): pi subagent runs stored as `<run>/run-N/session.jsonl` get the session id `<run>-run-N` instead of all sharing `session`. Rows already imported keep the old id.
-- fix(llm-jsonl-importer): pi replies store the provider's `responseId` as `request_id`, so a reply that pi writes to two files can be counted once.
-
-### Changed
-
-- perf(llm-jsonl-importer): `history_tool_call` is indexed by `(message_hash, tool_name)` and `(tool_name, message_hash)`; the single-column `idx_history_tool_call_message_hash` and `idx_history_tool_call_tool_name` they supersede are dropped the next time the import schema is applied. No history rows change (schema 0.9.9).
-  <!-- src: packages/llm-jsonl-importer/src/schema-sql.ts:99 · confidence: HIGH -->
-
 ## [0.9.13] - 2026-12-28
 
 ### Fixed
@@ -64,6 +52,13 @@ versioned in **lockstep** — a single version number covers every package in th
 
 - fix(runtime): `NodeProcessExecutor.run` honors `envMode: 'replace'`; it previously passed the full parent environment to the child. `run` and `runStreaming` now give the child an empty environment when `replace` is set without `env` (6b54533e).
   <!-- src: packages/runtime/src/process-executor.ts:319, packages/runtime/src/process-executor.ts:468, packages/runtime/src/process-executor.ts:815 · confidence: HIGH -->
+
+## [0.9.9] - 2026-12-23
+
+### Changed
+
+- perf(llm-jsonl-importer): `history_tool_call` is indexed by `(message_hash, tool_name)` and `(tool_name, message_hash)`; the single-column `idx_history_tool_call_message_hash` and `idx_history_tool_call_tool_name` they supersede are dropped the next time the import schema is applied. No history rows change (schema 0.9.9).
+  <!-- src: packages/llm-jsonl-importer/src/schema-sql.ts:99 · confidence: HIGH -->
 
 ## [0.9.8] - 2026-12-23
 
