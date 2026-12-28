@@ -9,7 +9,7 @@ defaults:                       # optional; every key optional
 decisions:
   category:
     type: choice
-    description: Route an inbound support ticket   # documentation only; never sent to the model
+    description: Route an inbound support ticket   # documentation only here: `instructions` is authored
     instructions: "Classify this ${params.channel} ticket: ${params.instructions}"
     parameters:
       channel: { type: enum, values: [email, chat], default: email }
@@ -22,10 +22,11 @@ decisions:
 
   bug_severity:
     type: score
+    description: How severe is the reported bug?
     parameters:
       component: string         # shorthand: type only -> required
       affected_users: { type: number, default: 10 }
-    # no `instructions` key -> defaults to "${params.instructions}"
+    # no `instructions` key -> asks `description`; the caller's text is `state.input`
     criteria:                   # ordered rubric, index = level; >= 2 entries
       - Cosmetic; no impact to functionality
       - Broken or degraded feature in ${params.component}; workaround exists
@@ -35,6 +36,7 @@ decisions:
 
   refund_requested:
     type: noul
+    description: Does the customer ask for a refund?
     criteria:                   # optional; Jev keys
       true: The customer explicitly asks for money back
       false: Anything else

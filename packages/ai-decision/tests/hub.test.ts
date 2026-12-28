@@ -244,7 +244,12 @@ describe('DecisionHub load and discovery (AC1/AC2)', () => {
             description: 'Route an inbound support ticket',
             source: EXAMPLES_PATH,
         });
-        expect(hub.list()[1]).toEqual({ id: 'bug_severity', type: 'score', source: EXAMPLES_PATH });
+        expect(hub.list()[1]).toEqual({
+            id: 'bug_severity',
+            type: 'score',
+            description: 'How severe is the reported bug?',
+            source: EXAMPLES_PATH,
+        });
 
         const category = hub.describe('category');
         expect(category.minConfidence).toBe(0.7); // catalog defaults floor
@@ -540,7 +545,7 @@ decisions:
         expect(typesafe.requests).toHaveLength(0); // decision.maker routed, defaults.maker not used
         expect(asked.questions.bug_severity).toEqual({
             kind: 'score',
-            prompt: '', // no authored instructions -> caller text passthrough, empty input
+            prompt: 'How severe is the reported bug?', // no authored instructions -> the description
             rubric: [
                 'Cosmetic; no impact to functionality',
                 'Broken or degraded feature in api; workaround exists', // ${params.component} substituted
@@ -560,17 +565,17 @@ decisions:
         });
     });
 
-    test('noul decision: yes/no outcome mapping, null state, and the accepted path above the floor', async () => {
+    test('noul decision: yes/no outcome mapping, caller text as state, and the accepted path above the floor', async () => {
         const { hub, typesafe } = await examplesHub();
         typesafe.respond = () => noulAnswer('refund_requested', 0.9);
         const result = await decideAndRecord('noul accepted', hub, 'refund_requested', { instructions: 'refund?' });
         expect(singleRequest(typesafe).questions.refund_requested).toEqual({
             kind: 'noul',
-            prompt: 'refund?',
+            prompt: 'Does the customer ask for a refund?',
             yes: 'The customer explicitly asks for money back', // criteria.true -> yes
             no: 'Anything else', // criteria.false -> no
         });
-        expect(singleRequest(typesafe).state).toBeNull(); // refund declares no parameters -> null state
+        expect(singleRequest(typesafe).state).toEqual({ input: 'refund?' }); // caller text is evidence, not the question
         expect(result).toEqual({
             id: 'refund_requested',
             type: 'noul',

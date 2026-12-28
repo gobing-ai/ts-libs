@@ -1,7 +1,7 @@
 {
     "$schema": "http://json-schema.org/draft/2020-12/schema",
     "title": "AI decision catalog",
-    "description": "Declarative decision catalog for @gobing-ai/ts-ai-decision (task 0089). Strict: unknown keys are rejected at every level. Cross-field checks (fallback vocabulary, ${params.*} references, defaults, reserved instructions parameter) run at load time.",
+    "description": "Declarative decision catalog for @gobing-ai/ts-ai-decision (task 0089). Strict: unknown keys are rejected at every level. Cross-field checks (fallback vocabulary, ${params.*} references, defaults, reserved instructions and input parameters) run at load time.",
     "type": "object",
     "additionalProperties": false,
     "required": ["version", "decisions"],
@@ -176,11 +176,11 @@
                 },
                 "description": {
                     "type": "string",
-                    "description": "Documentation only; never sent to the model."
+                    "description": "What the decision asks. Sent to the model as the question when `instructions` is not authored or renders blank; otherwise documentation only."
                 },
                 "instructions": {
                     "$ref": "#/$defs/jevEntry",
-                    "description": "Templated Jev entry; defaults to \"${params.instructions}\"."
+                    "description": "The question, as a templated Jev entry; defaults to `description`. The caller's text is sent as evidence in `state.input` unless a template embeds ${params.instructions}."
                 },
                 "parameters": {
                     "type": "object",

@@ -119,6 +119,43 @@ describe('resolveDecisionInput', () => {
 });
 
 describe('renderQuestion substitution', () => {
+    test.each([
+        ['choice', { kind: 'choice', labels: { yes: null, no: null } }],
+        ['score', { kind: 'score', levels: ['low', 'high'] }],
+        ['noul', { kind: 'noul' }],
+    ] as const)('%s: caller text is state and the description is the question', (type, criteria) => {
+        const d = decision({
+            type,
+            criteria,
+            description: 'Which category fits?',
+            instructions: DEFAULT_INSTRUCTIONS_TEMPLATE,
+        });
+        const params = resolveDecisionInput(d, { feature: 'x', instructions: 'up 6.0% this week' });
+        expect(renderQuestion(d, params).instructions).toBe('Which category fits?');
+        expect(buildState(d, params)).toMatchObject({ feature: 'x', input: 'up 6.0% this week' });
+        const blank = resolveDecisionInput(d, { feature: 'x', instructions: '  ' });
+        expect(renderQuestion(d, blank).instructions).toBe('Which category fits?');
+        expect(buildState(d, blank)).not.toHaveProperty('input');
+    });
+
+    test('caller text is sent exactly once, wherever the author put it', () => {
+        const place = (overrides: Partial<DecisionDefinition>) => {
+            const d = decision({ description: 'docs', ...overrides });
+            const params = resolveDecisionInput(d, { feature: 'x', instructions: 'T' });
+            return [renderQuestion(d, params).instructions, buildState(d, params)?.input];
+        };
+        // An authored question that does not embed the text used to drop it silently.
+        expect(place({ instructions: 'Which one?' })).toEqual(['Which one?', 'T']);
+        expect(place({ instructions: `Judge: \${params.instructions}` })).toEqual(['Judge: T', undefined]);
+        const labels = { yes: `matches \${params.instructions}`, no: null };
+        expect(place({ instructions: 'Which?', criteria: { kind: 'choice', labels } })).toEqual(['Which?', undefined]);
+        // Nothing else asks a question here, so the caller's text is the question.
+        expect(place({ description: undefined, instructions: DEFAULT_INSTRUCTIONS_TEMPLATE })).toEqual([
+            'T',
+            undefined,
+        ]);
+    });
+
     test('renders strings verbatim, numbers/booleans via String, json via JSON.stringify, null as ""', () => {
         const question = renderQuestion(decision(), resolveDecisionInput(decision(), { feature: 'login' }));
         expect(question).toMatchObject({

@@ -251,6 +251,21 @@ describe('loadDecisionCatalog (AC4: inconsistent catalogs fail with decision and
         expect(error.field).toBe('parameters.instructions');
     });
 
+    test('declared reserved input parameter, the state key of the caller text', async () => {
+        const yaml = [
+            'version: 1',
+            'decisions:',
+            '  d:',
+            '    type: noul',
+            '    description: Ok?',
+            '    parameters: { input: string }',
+            '    fallback: false',
+        ].join('\n');
+        const error = await parseDecisionCatalog(yaml, 'inline.yaml').catch((e) => e);
+        expect(error).toBeInstanceOf(DecisionCatalogError);
+        expect(error.field).toBe('parameters.input');
+    });
+
     test('default that does not match its declared type', async () => {
         const error = await catalogFailure(fixture('invalid', 'default-type.yaml'));
         expect(error.decisionId).toBe('severity');

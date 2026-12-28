@@ -48,7 +48,7 @@ defaults:                       # optional; every key optional
 decisions:
   category:
     type: choice
-    description: Route an inbound support ticket   # documentation only; never sent to the model
+    description: Route an inbound support ticket   # documentation only here: `instructions` is authored
     instructions: "Classify this ${params.channel} ticket: ${params.instructions}"
     parameters:
       channel: { type: enum, values: [email, chat], default: email }
@@ -61,10 +61,11 @@ decisions:
 
   bug_severity:
     type: score
+    description: How severe is the reported bug?
     parameters:
       component: string         # shorthand: type only -> required
       affected_users: { type: number, default: 10 }
-    # no `instructions` key -> defaults to "${params.instructions}"
+    # no `instructions` key -> asks `description`; the caller's text is `state.input`
     criteria:                   # ordered rubric, index = level; >= 2 entries
       - Cosmetic; no impact to functionality
       - Broken or degraded feature in ${params.component}; workaround exists
@@ -74,6 +75,7 @@ decisions:
 
   refund_requested:
     type: noul
+    description: Does the customer ask for a refund?
     criteria:                   # optional; Jev keys
       true: The customer explicitly asks for money back
       false: Anything else
@@ -97,9 +99,9 @@ Decision:
 | Key | Required | Type | Notes |
 |-----|----------|------|-------|
 | `type` | yes | `choice` \| `score` \| `noul` | Jev question type |
-| `description` | no | string | Documentation and `describe()` only |
-| `instructions` | no | Jev entry: string, JSON object or array | Templated. Defaults to `"${params.instructions}"` |
-| `parameters` | no | map name → param | Names match `^[a-z][a-zA-Z0-9_]*$`; `instructions` is reserved |
+| `description` | no | string | What the decision asks. Shown by `describe()`; also sent to the model when `instructions` is not authored or renders blank |
+| `instructions` | no | Jev entry: string, JSON object or array | The question, templated. Defaults to `description`, or to the caller's text when there is none |
+| `parameters` | no | map name → param | Names match `^[a-z][a-zA-Z0-9_]*$`; `instructions` and `input` are reserved |
 | `criteria` | choice: yes; score: yes; noul: no | choice: map label → entry\|null (≥ 2); score: list of entry\|null (≥ 2); noul: `{ true?, false? }` | Description strings are templated; labels are not |
 | `fallback` | yes | choice: a label; score: integer level; noul: boolean | Required, so `decide` always has a concrete answer |
 | `minConfidence` | no | number 0..1 | Overrides `defaults.minConfidence` |
@@ -135,10 +137,16 @@ Every decision implicitly has an optional `instructions` parameter: type `string
 It carries the end user's or external system's text for the model to evaluate. Authors cannot
 declare it under `parameters`; that is a load error.
 
-- With no authored `instructions` key, the Jev question's `instructions` is the caller's text,
-  passed through unchanged.
-- An authored `instructions` template embeds it with `${params.instructions}` beside other
-  parameters.
+Jev separates the question (`instructions`) from the evidence (`state`) for every question type
+(<https://docs.typesafe.ai/primitives>, <https://docs.typesafe.ai/concepts/state>). It has no
+question-level `description`; that key is this catalog's own.
+
+- The caller's text is sent as `state.input`, so authors cannot declare a parameter named `input`.
+- The question is the authored `instructions`, else `description`. Blank rendered instructions
+  also ask `description`. Refer to the text as `` `input` `` in the question.
+- A template (`instructions` or criteria) that embeds `${params.instructions}` keeps the text in
+  the question, and `state` does not repeat it. Prefer `state.input` for new decisions.
+- With neither `instructions` nor `description`, the caller's text is the question.
 
 ### Variable replacement
 
@@ -161,7 +169,7 @@ One `decide` call sends exactly one question, through the neutral surface:
 
 | Jev request field | Value |
 |-------------------|-------|
-| `state` | Resolved declared parameters (excluding `instructions` and null values) as a JSON object; `null` when none |
+| `state` | Resolved declared parameters (excluding null values), plus the caller's text as `input` unless a template embeds it, as a JSON object; `null` when none |
 | `questions` | `{ [decisionId]: { type, instructions: <rendered>, criteria: <rendered> } }` |
 | `model` | Decision `model` → `defaults.model` → omitted |
 
@@ -192,7 +200,7 @@ catalog registers nothing.
 | Repeated `default:` keys under `parameters` | `name: <type>` or `name: { type, default }` | The sample is invalid YAML. `yaml` rejects it with `Map keys must be unique` |
 | Decision ids at the top level | Under `decisions:` | Leaves room for `$schema`, `version` and `defaults` without colliding with an id |
 | No fallback | `fallback` required | The "concrete and solid response" guarantee needs a declared answer when the model cannot give one |
-| No question text | Optional templated `instructions` (defaults to the caller's `instructions`) | Uses Jev's own field name. Authors can wrap caller text with context |
+| No question text | Optional templated `instructions` (defaults to `description`) | Uses Jev's own field name. Authors can wrap caller text with context |
 | noul without criteria | Optional `criteria: { true, false }` | Jev's wire keys; YAML parses them as string keys |
 | — | `maker:` names a registered DecisionMaker | One string picks a built-in or consumer-registered maker |
 

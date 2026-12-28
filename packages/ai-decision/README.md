@@ -164,7 +164,7 @@ const decision = catalog.decisions.category;
 
 const params = resolveDecisionInput(decision, { instructions: ticketText, channel: 'chat' });
 const question = renderQuestion(decision, params); // rendered Jev question
-const state = buildState(decision, params);        // declared params, minus instructions/nulls
+const state = buildState(decision, params);        // declared params minus nulls, plus caller text as `input`
 ```
 
 Loading is YAML-only (`.yaml` / `.yml`) and reuses ts-runtime's `parseStructuredConfig`, so the
@@ -175,9 +175,11 @@ namespaces, a declared reserved `instructions` parameter, mismatched defaults) t
 `DecisionInputError { decisionId, param }`.
 
 The reserved `instructions` parameter carries caller text to the model: every decision
-implicitly has one (type `string`, default `""`), it cannot be declared under `parameters`, and
-an authored `instructions` template embeds it with `${params.instructions}` beside other
-parameters. Every string leaf of `instructions` and of the criteria descriptions is substituted
+implicitly has one (type `string`, default `""`), and it cannot be declared under `parameters`.
+For every type the text is evidence, sent as `state.input` (so `input` is reserved too), and the
+question is the authored `instructions`, else the `description`. A template that embeds
+`${params.instructions}` keeps the text in the question instead; with neither key, the text is the
+question. Every string leaf of `instructions` and of the criteria descriptions is substituted
 once per `decide`; criteria labels, `fallback`, `maker` and `model` are never templated, so the
 answer vocabulary stays static. `${env.*}` and any other namespace are rejected at load.
 

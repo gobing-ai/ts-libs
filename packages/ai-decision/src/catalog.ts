@@ -2,7 +2,12 @@ import type { FileSystem, StructuredConfigLoadOptions } from '@gobing-ai/ts-runt
 import { createNodeFileSystem, parseStructuredConfig } from '@gobing-ai/ts-runtime';
 import type { Json } from './contract/types';
 import { DecisionCatalogError } from './errors';
-import { DEFAULT_INSTRUCTIONS_TEMPLATE, INSTRUCTIONS_PARAM, implicitInstructionsParam } from './params';
+import {
+    DEFAULT_INSTRUCTIONS_TEMPLATE,
+    INPUT_STATE_KEY,
+    INSTRUCTIONS_PARAM,
+    implicitInstructionsParam,
+} from './params';
 import { DecisionCatalogSchema, type ParsedCatalog, type ParsedDecision, type ParsedParamUnion } from './schema';
 import type {
     CatalogDefaults,
@@ -319,6 +324,14 @@ function checkDecision(id: string, raw: ParsedDecision, source: string): Decisio
             id,
             'parameters.instructions',
             'the "instructions" parameter is reserved and implicit (string, default ""); it cannot be declared',
+        );
+    }
+    if (INPUT_STATE_KEY in rawParams) {
+        throw catalogError(
+            source,
+            id,
+            'parameters.input',
+            'the "input" parameter is reserved: `state.input` carries the caller\'s `instructions` text',
         );
     }
     for (const [name, rawParam] of Object.entries(rawParams)) {

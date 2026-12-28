@@ -20,6 +20,13 @@ versioned in **lockstep** — a single version number covers every package in th
 - perf(llm-jsonl-importer): `history_tool_call` is indexed by `(message_hash, tool_name)` and `(tool_name, message_hash)`; the single-column `idx_history_tool_call_message_hash` and `idx_history_tool_call_tool_name` they supersede are dropped the next time the import schema is applied. No history rows change (schema 0.9.9).
   <!-- src: packages/llm-jsonl-importer/src/schema-sql.ts:99 · confidence: HIGH -->
 
+## [0.9.13] - 2026-12-28
+
+### Fixed
+
+- fix(ai-decision): the caller's `instructions` text is sent as evidence in `state.input`, and the question is the authored `instructions`, else the `description`, for choice, score and noul alike, as Jev specifies. Previously the text replaced the question when no `instructions` were authored, and was silently dropped when an authored template did not embed it. Templates that embed `${params.instructions}`, and decisions with neither key, send the same prompt as before. `input` is now a reserved parameter name: a catalog that declares it fails to load.
+  <!-- src: packages/ai-decision/src/params.ts:129, packages/ai-decision/src/catalog.ts · confidence: HIGH -->
+
 ## [0.9.12] - 2026-12-26
 
 ### Fixed

@@ -10,7 +10,10 @@ import type { DecisionDefinition, DecisionParam, JevEntry, JevQuestion, Resolved
 /** The reserved per-decision parameter carrying the caller's text; authors cannot declare it. */
 export const INSTRUCTIONS_PARAM = 'instructions';
 
-/** Authored-instructions default: the caller's text passed through unchanged. */
+/** The `state` key carrying the caller's text; authors cannot declare a parameter with this name. */
+export const INPUT_STATE_KEY = 'input';
+
+/** Default when no `instructions` are authored; {@link renderQuestion} asks the `description` instead when there is one. */
 export const DEFAULT_INSTRUCTIONS_TEMPLATE = `\${params.instructions}`;
 
 /** Same regex as `ts-dual-workflow-engine`'s variable resolver (design § Variable replacement). */
@@ -119,13 +122,16 @@ function renderEntry(decisionId: string, entry: JevEntry, params: ResolvedParams
  * Render the decision's Jev question: `${params.<name>}` substitution applied to
  * `instructions` and to criteria-description string leaves. Labels, `fallback`,
  * `maker` and `model` are never templated, so the answer vocabulary stays static.
+ * As Jev specifies for every question type, `instructions` is the question and evidence belongs
+ * in `state`: without an authored question the `description` is asked, and {@link buildState}
+ * carries the caller's text. Blank rendered instructions also ask the `description`.
  */
 export function renderQuestion(decision: DecisionDefinition, params: ResolvedParams): JevQuestion {
     const rendered = renderEntry(decision.id, decision.instructions, params);
-    const instructions =
-        typeof rendered === 'string' && rendered.trim().length === 0 && decision.description
-            ? decision.description
-            : rendered;
+    const unasked =
+        decision.instructions === DEFAULT_INSTRUCTIONS_TEMPLATE ||
+        (typeof rendered === 'string' && rendered.trim().length === 0);
+    const instructions = unasked && decision.description ? decision.description : rendered;
     const criteria = decision.criteria;
     switch (criteria.kind) {
         case 'choice': {
@@ -158,9 +164,15 @@ export function renderQuestion(decision: DecisionDefinition, params: ResolvedPar
     }
 }
 
+/** True when the question itself carries the caller's text, so `state` must not repeat it. */
+function questionEmbedsInput(decision: DecisionDefinition): boolean {
+    if (decision.instructions === DEFAULT_INSTRUCTIONS_TEMPLATE) return !decision.description;
+    return JSON.stringify([decision.instructions, decision.criteria]).includes(DEFAULT_INSTRUCTIONS_TEMPLATE);
+}
+
 /**
- * Build the Jev `state` from the resolved declared parameters, excluding
- * `instructions` and null values; null when nothing remains.
+ * Build the Jev `state` from the resolved declared parameters, excluding null values, plus the
+ * caller's text as `input` unless the question embeds it; null when nothing remains.
  */
 export function buildState(decision: DecisionDefinition, params: ResolvedParams): Record<string, Json> | null {
     const state: Record<string, Json> = {};
@@ -169,6 +181,10 @@ export function buildState(decision: DecisionDefinition, params: ResolvedParams)
         const value = params[param.name];
         if (value === null || value === undefined) continue;
         state[param.name] = value;
+    }
+    const input = params[INSTRUCTIONS_PARAM];
+    if (typeof input === 'string' && input.trim().length > 0 && !questionEmbedsInput(decision)) {
+        state[INPUT_STATE_KEY] = input;
     }
     return Object.keys(state).length === 0 ? null : state;
 }
