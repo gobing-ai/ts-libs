@@ -2016,6 +2016,14 @@ export function agySplit(raw: Record<string, unknown>, context?: TransformContex
         }
     }
 
+    // agy copies every step into transcript_full.jsonl and chunks/**, which are imported too. Read usage
+    // from transcript.jsonl alone so each step's tokens count once.
+    const isUsageFile = context?.sourceFile === undefined || /(^|[\\/])transcript\.jsonl$/.test(context.sourceFile);
+    const usage: Record<string, unknown> = isUsageFile ? raw : {};
+    const model = s(usage.model) ?? null;
+    const inputTokens = numberOrNull(usage.input_tokens);
+    const outputTokens = numberOrNull(usage.output_tokens);
+
     const messageSplitIndex = entries.length;
 
     entries.push({
@@ -2028,12 +2036,12 @@ export function agySplit(raw: Record<string, unknown>, context?: TransformContex
             disposition,
             ts,
             duration_ms: undefined,
-            model: null,
-            input_tokens: null,
-            output_tokens: null,
-            cache_read_tokens: null,
+            model,
+            input_tokens: inputTokens,
+            output_tokens: outputTokens,
+            cache_read_tokens: numberOrNull(usage.cache_read_tokens),
             cache_write_tokens: null,
-            cost_usd: null,
+            cost_usd: computeCost(inputTokens ?? undefined, outputTokens ?? undefined, model ?? undefined) ?? null,
             content_text: contentText,
             cwd: s(raw.workspace, raw.cwd) ?? null,
             provenance: 'ambient',

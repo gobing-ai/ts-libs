@@ -19,7 +19,7 @@ Generic JSONL import pipeline for AI-agent history-style files: discover files, 
 | `sha256()` / `stableJson()` | Stable hash helpers used by the ledger |
 | `HISTORY_IMPORT_SCHEMA_SQL` | SQL schema string for explicit migration flows |
 
-Built-in source keys are `claude`, `codex`, `gemini`, `pi`, `opencode`, `antigravity`, `openclaw`, `omp`, `grok`, `agy`, and `deepseek`. The `agy` source scans `~/.gemini/antigravity-cli`, covering both `history.jsonl` and `brain/**` transcripts; conversation `.db` stores under `conversations/` are not imported.
+Built-in source keys are `claude`, `codex`, `gemini`, `pi`, `opencode`, `antigravity`, `openclaw`, `omp`, `grok`, `agy`, and `deepseek`. The `agy` source scans `~/.gemini/antigravity-cli`, covering both `history.jsonl` and `brain/**` transcripts; conversation `.db` stores under `conversations/` are not imported. Model and token usage come from `transcript.jsonl` only, because agy repeats each step in `transcript_full.jsonl` and `chunks/**`.
 
 The `deepseek` source scans `$DSH_HOME/sessions` (falling back to `~/.dsh/sessions`) for `session-<uuid>/` directories containing `session.v3.jsonl` or `session.v4.jsonl`, including their `.zstd` variants. Compressed session logs require `zstd` on `PATH`. The importer keeps the session header as a `meta` row and maps `user/message` and `assistant/message` events to message rows. An assistant message's `tool-call` blocks produce linked tool-call rows with an argument digest and `unknown` outcome. Other event types and torn final lines are skipped.
 

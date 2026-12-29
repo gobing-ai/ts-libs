@@ -867,7 +867,7 @@ describe('agySplit', () => {
         expect(msg?.record.role).toBe('assistant');
         expect(msg?.record.disposition).toBe('keep');
         expect(msg?.record.content_text).toBe('plan content');
-        // All model/usage fields are null for agy
+        // Transcripts from older agy versions carry no model or usage
         expect(msg?.record.model).toBeNull();
         expect(msg?.record.input_tokens).toBeNull();
         expect(msg?.record.output_tokens).toBeNull();
@@ -878,6 +878,28 @@ describe('agySplit', () => {
         expect(tools[0]?.record.tool_name).toBe('run');
         expect(tools[1]?.record.tool_name).toBe('read');
         expect(tools[0]?.record.args_digest).toMatch(/^[a-f0-9]{64}$/);
+    });
+
+    test('usage is read from transcript.jsonl only, so copies of a step never multiply it', () => {
+        const step = {
+            type: 'PLANNER_RESPONSE',
+            step_index: 6,
+            created_at: '2026-12-29T22:06:40Z',
+            model: 'gemini-helium-medium',
+            input_tokens: 10244,
+            cache_read_tokens: 32623,
+            output_tokens: 196,
+        };
+        const logs = '/h/.gemini/antigravity-cli/brain/11111111-1111-4111-8111-111111111111/.system_generated/logs';
+        const usage = (file: string) => {
+            const r = agySplit(step, { source: 'agy', sourceFile: `${logs}/${file}`, sourceLine: 1, splitIndex: 0 })[0]
+                ?.record;
+            return [r?.model, r?.input_tokens, r?.cache_read_tokens, r?.output_tokens];
+        };
+        expect(usage('transcript.jsonl')).toEqual(['gemini-helium-medium', 10244, 32623, 196]);
+        for (const copy of ['transcript_full.jsonl', 'chunks/transcript/00000000.jsonl']) {
+            expect(usage(copy)).toEqual([null, null, null, null]);
+        }
     });
 
     test('ERROR_MESSAGE maps to system keep', () => {
