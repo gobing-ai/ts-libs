@@ -8,6 +8,18 @@ versioned in **lockstep** — a single version number covers every package in th
 
 ## [Unreleased]
 
+## [0.9.14] - 2026-12-29
+
+### Fixed
+
+- fix(llm-jsonl-importer): agy message rows record `model`, input/output/cache-read tokens and computed `cost_usd` from the raw event, but only when the source file is `transcript.jsonl` (or unspecified); copies of a step in `transcript_full.jsonl` and `chunks/**` leave them null so each step's usage counts once (4b72eb9c).
+  <!-- src: packages/llm-jsonl-importer/src/mappers.ts:2021, packages/llm-jsonl-importer/src/mappers.ts:2044 · confidence: HIGH -->
+
+### Changed
+
+- docs(CHANGELOG.md): move the `history_tool_call` index note into a `[0.9.9]` section and drop the duplicated `[Unreleased]` entries (2ebfe167).
+  <!-- src: CHANGELOG.md:68, CHANGELOG.md:72 · confidence: HIGH -->
+
 ## [0.9.13] - 2026-12-28
 
 ### Fixed
